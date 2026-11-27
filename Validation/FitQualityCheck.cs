@@ -96,6 +96,10 @@ public static class FitQualityCheck
         if (strain > .01f) failures.Add($"{method} button: a compact closed part deformed by {strain:P1}");
         if (tilt > 25) failures.Add($"{method} button: a compact closed part tilted {tilt:F1} degrees away from the body");
         }
+        // Drape is reported without limits until it has been judged on real outfits.
+        method = TransferMethod.Drape;
+        report.AppendLine("[Drape, not gated]").Append(Table());
+        method = TransferMethod.Fabric;
         report.AppendLine(Benchmark());
         Debug.Log(report.ToString());
         if (failures.Count > 0) throw new Exception("Fit quality regressed:\n" + string.Join("\n", failures));
@@ -108,6 +112,8 @@ public static class FitQualityCheck
         var report = new StringBuilder("SHAPEFORGE FIT QUALITY TABLE\n");
         method = TransferMethod.Barycentric;
         report.AppendLine("[Barycentric]").Append(Table());
+        method = TransferMethod.Drape;
+        report.AppendLine("[Drape]").Append(Table());
         // -benchSweep "Name=1,Other=2;..." runs Fabric once per set. Sets apply cumulatively.
         var args = Environment.GetCommandLineArgs();
         int at = Array.IndexOf(args, "-benchSweep");

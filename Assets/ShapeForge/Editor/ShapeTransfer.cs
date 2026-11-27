@@ -260,6 +260,8 @@ namespace ShapeForge
             }
             if (body.Method == TransferMethod.Fabric)
                 return FitField(body, outfit, vertices, outfitToBody, out warning, allowStationary, weld);
+            if (body.Method == TransferMethod.Drape)
+                return FitDrape(body, outfit, vertices, outfitToBody, out warning, allowStationary, weld);
 
             var source = body.Positions;
             var deformation = body.Deltas;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Transfer
+- **Drape solver (under test).** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
+  the body follows it, cloth spanning gaps is filled in from its neighbors, and the garment is solved as one smooth
+  surface that stays outside the shaped body. Select it under Advanced > Transfer Method. Fabric stays the default
+  until Drape has been compared on real outfits.
+
 ## 0.9.0
 
 First public release.

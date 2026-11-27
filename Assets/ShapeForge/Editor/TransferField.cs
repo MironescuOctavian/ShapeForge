@@ -4,8 +4,9 @@ using UnityEngine;
 
 namespace ShapeForge
 {
-    // Fabric is the field solver in ShapeTransfer.Field.cs. The others are the classic per-vertex transfers.
-    internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric }
+    // Fabric is the field solver in ShapeTransfer.Field.cs. Drape is the solver in the ShapeForge package.
+    // The others are the classic per-vertex transfers. New methods go at the end so saved windows keep their choice.
+    internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape }
 
     // Estimate motion on the contacted body patch. The downstream fit and clearance
     // solve are shared so method comparisons only change the starting displacement.

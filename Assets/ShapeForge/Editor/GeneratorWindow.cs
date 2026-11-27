@@ -312,7 +312,7 @@ namespace ShapeForge
             if (showAdvanced)
             {
                 var nextMethod = (TransferMethod)EditorGUILayout.EnumPopup(new GUIContent("Transfer Method",
-                    "Fabric is the default. It follows the body where cloth touches it, lets loose cloth hang, and keeps it out of the body. Barycentric, Weighted and RBF are the classic per-vertex transfers. Compare in Edit."), transferMethod);
+                    "Fabric is the default. It follows the body where cloth touches it, lets loose cloth hang, and keeps it out of the body. Drape is the new solver under test: it follows the body, fills in cloth that spans gaps, and keeps the surface smooth. Barycentric, Weighted and RBF are the classic per-vertex transfers. Compare in Edit."), transferMethod);
                 if (nextMethod != transferMethod)
                 {
                     transferMethod = nextMethod;

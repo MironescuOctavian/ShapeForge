@@ -7,7 +7,8 @@
 /[Bb]uilds/
 /.vs/
 /.idea/
-/[Pp]ackages/
+/[Pp]ackages/*
+!/Packages/com.mironescuoctavian.shapeforge/
 /[Pp]roject[Ss]ettings/
 *.csproj
 *.sln

@@ -10,7 +10,7 @@
 
 ## Build the package
 
-Import or copy the tracked Assets/ShapeForge folder and its .meta file into a clean Unity 6000.0.67f1 project. Select the tool folder and use Assets → Export Package. Disable Include Dependencies and review the export list. Include every ShapeForge Editor script, their metadata and the bundled README. Save the package as ShapeForge.unitypackage.
+Import or copy the tracked Assets/ShapeForge folder and its .meta file into a clean Unity 6000.0.67f1 project. Copy Packages/com.mironescuoctavian.shapeforge into the project's Packages folder as well: the tool's scripts use the Drape solver in that package and do not compile without it. Select the tool folder and use Assets → Export Package. Disable Include Dependencies and review the export list. Include every ShapeForge Editor script, their metadata and the bundled README. Save the package as ShapeForge.unitypackage, and ship the package folder with it until the tool itself moves into the package.
 
 ## Clean project check
 
