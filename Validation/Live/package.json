@@ -1,0 +1,10 @@
+{
+  "name": "com.mironescuoctavian.shapeforge.live",
+  "version": "0.1.0",
+  "displayName": "ShapeForge Live Compare (development)",
+  "description": "Development only. Renders generated garment shapes next to creator-authored ones in an avatar project.",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.mironescuoctavian.shapeforge": "0.1.0"
+  }
+}

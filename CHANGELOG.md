@@ -3,10 +3,14 @@
 ## Unreleased
 
 ### Transfer
-- **Drape solver (under test).** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
+- **Wrap solver (default).** Moves the garment with a smooth motion field around the body: each vertex takes the
+  Gaussian average of the body's motion around it, narrow on the skin and wider with the gap, then the motion is
+  averaged over nearby garment vertices and cloth inside the shaped body is pushed out. Against creator-sculpted
+  shapes on six Milltina outfits it matched the authored motion far more closely than Drape, without lumps or flaps,
+  and runs about four times faster. Saved windows switch to Wrap once.
+- **Drape solver.** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
   the body follows it, cloth spanning gaps is filled in from its neighbors, and the garment is solved as one smooth
-  surface that stays outside the shaped body. Select it under Advanced > Transfer Method. Fabric stays the default
-  until Drape has been compared on real outfits.
+  surface that stays outside the shaped body. Available under Advanced > Transfer Method.
 
 ## 0.9.0
 

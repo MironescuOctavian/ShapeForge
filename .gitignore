@@ -37,6 +37,8 @@ Thumbs.db
 
 # Unity writes these when Validation is linked into a bench project.
 /Validation/*.meta
+/Validation/Live/**/*.meta
+/Validation/Live/*.meta
 
 # Internal working notes and old captures stay on the local machine.
 /docs/SHAPEFORGE_*.md

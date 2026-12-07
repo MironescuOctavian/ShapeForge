@@ -7,7 +7,7 @@ namespace ShapeForge
 {
     internal static partial class ShapeTransfer
     {
-        // Drape lives in the com.mironescuoctavian.shapeforge package. It returns motion in body space.
+        // Drape and Wrap live in the com.mironescuoctavian.shapeforge package. They return motion in body space.
         private static Vector3[] FitDrape(FitSource body, Mesh outfit, Vector3[] vertices, Matrix4x4 outfitToBody,
             out string warning, bool allowStationary, int[] weld)
         {
@@ -20,13 +20,25 @@ namespace ShapeForge
                 GarmentTriangles = TriangleList(outfit),
                 Weld = weld ?? SeamPartners(outfit, vertices),
             };
-            var motion = DrapeSolver.Solve(input, null, out var report);
-            if (report.Matched == 0 && !allowStationary)
+            Vector3[] motion;
+            int matched;
+            if (body.Method == TransferMethod.Wrap)
+            {
+                motion = WrapSolver.Solve(input, null, out var wrap);
+                matched = wrap.Moved;
+                warning = wrap.Summary;
+            }
+            else
+            {
+                motion = DrapeSolver.Solve(input, null, out var drape);
+                matched = drape.Matched;
+                warning = drape.Summary;
+            }
+            if (matched == 0 && !allowStationary)
                 throw new InvalidOperationException("No outfit vertices matched the deforming body surface. Check the outfit fit, rest pose, and scale.");
             var bodyToOutfit = outfitToBody.inverse;
             for (int i = 0; i < motion.Length; i++)
                 motion[i] = bodyToOutfit.MultiplyVector(motion[i]);
-            warning = report.Summary;
             return motion;
         }
 

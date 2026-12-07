@@ -85,6 +85,7 @@ namespace ShapeForge.Drape
             WeldNormals(rest, ids, shapedNormals);
 
             float edge = faces.Count > 0 ? (float)(edges / (faces.Count * 3)) : Millimeter;
+            fieldPoints = new PointGrid(rest, ids, Mathf.Max(edge * 2, 15 * Millimeter));
             float cell = Mathf.Max(edge * 2, Reach / 4);
             RestSurface = new SurfaceGrid(rest, triangles, faces, cell);
             ShapedSurface = new SurfaceGrid(shaped, triangles, faces, cell);
@@ -105,6 +106,16 @@ namespace ShapeForge.Drape
                 });
             }
         }
+
+        // The body's motion around a point in space: the area-weighted Gaussian average of the motion of body vertices
+        // within three sigma, whichever way they face. False where no body vertex is that close.
+        internal bool FieldMotion(Vector3 p, float sigma, out Vector3 motion)
+        {
+            motion = fieldPoints.Blur(p, Vector3.zero, sigma, area, null, delta, out float total);
+            return total > 0;
+        }
+
+        private readonly PointGrid fieldPoints;
 
         // Blur widths in millimeters. The first is the raw motion.
         internal static readonly float[] BlurLevels = { 0, 2.5f, 5, 10 };

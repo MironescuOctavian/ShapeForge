@@ -80,7 +80,8 @@ public static class AccuracyChecks
         close.triangles = new[] { 0,1,2, 5,4,3 };
         close.AddBlendShapeFrame("slide", 100, middle.Concat(new Vector3[3]).ToArray(), null, null);
         var patch = new Mesh { vertices = new[] { new Vector3(.1f,.1f,.0026f), new Vector3(.2f,.1f,0), new Vector3(.1f,.2f,0) }, triangles = new[] { 0,1,2 } };
-        var matched = ShapeTransfer.Generate(close, patch, Matrix4x4.identity, out _, "slide");
+        // Fabric votes among neighbors to pick the surface; Wrap averages the motion around the tie instead.
+        var matched = ShapeTransfer.Generate(close, patch, Matrix4x4.identity, out _, "slide", null, TransferMethod.Fabric);
         Check(ShapeTransfer.ReadSourceDeltas(matched, "slide").All(v => v.x > .095f), "neighbors identify moving surface across a near tie");
 
         Check(Vector3.Distance(ShapeTransfer.LimitEdgeStrain(Vector3.right, Vector3.right), -.75f * Vector3.right) < 1e-6f, "excess extension");

@@ -96,9 +96,11 @@ public static class FitQualityCheck
         if (strain > .01f) failures.Add($"{method} button: a compact closed part deformed by {strain:P1}");
         if (tilt > 25) failures.Add($"{method} button: a compact closed part tilted {tilt:F1} degrees away from the body");
         }
-        // Drape is reported without limits until it has been judged on real outfits.
+        // Drape and Wrap are reported without limits; Wrap is judged against creator shapes in Validation/Live.
         method = TransferMethod.Drape;
         report.AppendLine("[Drape, not gated]").Append(Table());
+        method = TransferMethod.Wrap;
+        report.AppendLine("[Wrap, not gated]").Append(Table());
         method = TransferMethod.Fabric;
         report.AppendLine(Benchmark());
         Debug.Log(report.ToString());
@@ -114,6 +116,8 @@ public static class FitQualityCheck
         report.AppendLine("[Barycentric]").Append(Table());
         method = TransferMethod.Drape;
         report.AppendLine("[Drape]").Append(Table());
+        method = TransferMethod.Wrap;
+        report.AppendLine("[Wrap]").Append(Table());
         // -benchSweep "Name=1,Other=2;..." runs Fabric once per set. Sets apply cumulatively.
         var args = Environment.GetCommandLineArgs();
         int at = Array.IndexOf(args, "-benchSweep");

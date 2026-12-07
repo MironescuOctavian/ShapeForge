@@ -12,7 +12,7 @@ namespace ShapeForge
             "Choose an outfit and a body shape. Click Edit to inspect the checked pieces in Scene View, or Generate to save the fit. Hover over a control for help.";
 
         private const string OutfitSessionKey = "Octa.OutfitBlendshapeGenerator.Outfit";
-        [SerializeField] private TransferMethod transferMethod = TransferMethod.Fabric;
+        [SerializeField] private TransferMethod transferMethod = TransferMethod.Wrap;
         // 1: Fabric became the default transfer. Windows saved earlier switch to it once.
         [SerializeField] private int settingsVersion;
         [SerializeField] private bool reviewHiddenShapes;
@@ -86,10 +86,11 @@ namespace ShapeForge
 
         private void OnEnable()
         {
-            if (settingsVersion < 1)
+            // Saved windows move to the current default method once.
+            if (settingsVersion < 2)
             {
-                transferMethod = TransferMethod.Fabric;
-                settingsVersion = 1;
+                transferMethod = TransferMethod.Wrap;
+                settingsVersion = 2;
             }
             minSize = new Vector2(400, 440);
             saveChangesMessage = "Save the ShapeForge corrections before closing?";
@@ -312,7 +313,7 @@ namespace ShapeForge
             if (showAdvanced)
             {
                 var nextMethod = (TransferMethod)EditorGUILayout.EnumPopup(new GUIContent("Transfer Method",
-                    "Fabric is the default. It follows the body where cloth touches it, lets loose cloth hang, and keeps it out of the body. Drape is the new solver under test: it follows the body, fills in cloth that spans gaps, and keeps the surface smooth. Barycentric, Weighted and RBF are the classic per-vertex transfers. Compare in Edit."), transferMethod);
+                    "Wrap is the default. It moves the garment with a smooth motion field around the body: tight cloth follows the skin closely, loose cloth follows the overall shape, and layers and small parts move together. Fabric lets loose cloth hang. Drape follows the body and fills in cloth that spans gaps. Barycentric, Weighted and RBF are the classic per-vertex transfers. Compare in Edit."), transferMethod);
                 if (nextMethod != transferMethod)
                 {
                     transferMethod = nextMethod;

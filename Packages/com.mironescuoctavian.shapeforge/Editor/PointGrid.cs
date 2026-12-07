@@ -54,8 +54,8 @@ namespace ShapeForge.Drape
             return (x * ny + y) * nz + z;
         }
 
-        // Gaussian average of values around p. Each point counts by its weight and by how closely its normal agrees with
-        // the given one, so surfaces facing another way, like the far side of a gap, do not leak in.
+        // Gaussian average of values around p. Each point counts by its weight and, given normals, by how closely its normal
+        // agrees with the given one, so surfaces facing another way, like the far side of a gap, do not leak in.
         internal Vector3 Blur(Vector3 p, Vector3 normal, float sigma, float[] weights, Vector3[] normals, Vector3[] values,
             out float total)
         {
@@ -82,7 +82,8 @@ namespace ShapeForge.Drape
                     float distance = (points[id] - p).sqrMagnitude;
                     if (distance > radius * radius)
                         continue;
-                    float facing = Vector3.Dot(normals[id], normal);
+                    // Without normals every point counts fully.
+                    float facing = normals == null ? 1 : Vector3.Dot(normals[id], normal);
                     if (facing <= 0)
                         continue;
                     float w = weights[id] * facing * Mathf.Exp(-distance * falloff);

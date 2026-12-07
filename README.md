@@ -21,7 +21,7 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 
 | Feature | Description |
 |---|---|
-| **Fabric transfer** | A custom solver in which fitted cloth follows the body, while loose cloth hangs and spans gaps. |
+| **Wrap transfer** | Moves the garment with a smooth motion field around the body: tight cloth follows the skin, loose cloth follows the overall shape. |
 | **Layered clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
 | **Multi-frame shapes** | Preserves the positive in-between frames of the source blendshape. |
 | **Scene View editor** | Previews the fit at any weight, with sculpting, smoothing, vertex editing, span straightening and undo. |
@@ -58,15 +58,13 @@ To build the package from source, see the [installation and release guide](docs/
 
 ## How it works
 
-<img src="docs/images/pipeline.svg" alt="Fabric transfer in four steps: read the body, let fabric hang, solve the garment as one piece, keep it outside the body" width="100%">
+The Wrap solver moves each garment with a smooth motion field around the body instead of copying the motion of the closest skin point:
 
-The Fabric solver treats each garment as a connected surface instead of moving every vertex on its own:
+- **Distance-aware field.** Each garment vertex takes the area-weighted Gaussian average of the body's motion around it in 3D. The average is narrow for cloth on the skin and widens with the gap, so tight cloth follows the body closely and loose cloth follows its overall shape.
+- **Coherent motion.** Because the field is smooth in space, cloth across a crease cannot fold into a flap, and layers, seams and small parts lying together move together.
+- **Contact.** Cloth that would end up inside the shaped body is pushed out to its surface, and the push is smoothed into the cloth around it.
 
-- **Distance-aware sampling.** Body motion is smoothed according to how far each part of the garment sits from the surface.
-- **Whole-garment solve.** A sparse linear system with area-weighted terms, solved by conjugate gradients, keeps stiffness consistent across dense and low-polygon meshes.
-- **Geometric constraints.** Unsupported straight sections follow their end points, small closed parts stay rigid, and cloth that would end up inside the body is pushed out and solved again.
-
-The classic **Barycentric**, **Weighted** and **RBF** (radial basis function) transfers remain available under **Advanced** for comparison.
+The **Fabric** and **Drape** solvers and the classic **Barycentric**, **Weighted** and **RBF** (radial basis function) transfers remain available under **Advanced** for comparison.
 
 ## Compatibility
 
