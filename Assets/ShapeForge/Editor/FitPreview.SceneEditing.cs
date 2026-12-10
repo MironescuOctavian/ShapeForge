@@ -391,7 +391,7 @@ namespace ShapeForge
         private static Vector3[] MoveSelectedVertices(Piece piece, Vector3[] start, Vector3 worldDelta)
         {
             var motion = (Vector3[])start.Clone();
-            var localDelta = piece.Renderer.worldToLocalMatrix.MultiplyVector(worldDelta);
+            var localDelta = ShapeTransfer.WorldToMesh(piece.Renderer).MultiplyVector(worldDelta);
             for (int i = 0; i < motion.Length; i++)
                 if (InSelection(piece, i) && (piece.Protection == null || !piece.Protection[i]))
                     motion[i] += localDelta;
