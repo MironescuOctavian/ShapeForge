@@ -571,6 +571,55 @@ namespace ShapeForge
             return bounds;
         }
 
+        // Maps a piece's mesh into the body mesh's space through the bones they are skinned to. Many outfit prefabs scale
+        // or move the outfit object and let the bind poses put the mesh back in place, so the object transforms alone
+        // can be off by a whole body length. The body side uses its bone of the same name, so a posed avatar still
+        // lines up wherever the outfit's bones follow the body's.
+        internal static Matrix4x4 MeshToBody(SkinnedMeshRenderer body, SkinnedMeshRenderer piece)
+        {
+            if (piece == body) return Matrix4x4.identity;
+            var (bone, pieceToWorld) = MeshToWorld(piece, null);
+            var (_, bodyToWorld) = MeshToWorld(body, bone ? bone.name : null);
+            return bodyToWorld.inverse * pieceToWorld;
+        }
+
+        // Where the mesh sits in the world at bind time, from the named bone when the renderer has it, otherwise from the
+        // bone that carries the most weight, otherwise from the object transform.
+        private static readonly Dictionary<Mesh, int> heaviestBone = new();
+
+        // Turns a movement in the world into a blend shape delta of the renderer's mesh.
+        internal static Matrix4x4 WorldToMesh(SkinnedMeshRenderer renderer) => MeshToWorld(renderer).ToWorld.inverse;
+
+        internal static (Transform Bone, Matrix4x4 ToWorld) MeshToWorld(SkinnedMeshRenderer renderer, string boneName = null)
+        {
+            var mesh = renderer.sharedMesh;
+            var bones = renderer.bones;
+            var bindposes = mesh ? mesh.bindposes : null;
+            if (bindposes == null || bindposes.Length == 0 || bindposes.Length != bones.Length)
+                return (null, renderer.transform.localToWorldMatrix);
+            int chosen = -1;
+            if (boneName != null)
+                for (int i = 0; i < bones.Length && chosen < 0; i++)
+                    if (bones[i] && bones[i].name == boneName) chosen = i;
+            if (chosen < 0 && heaviestBone.TryGetValue(mesh, out int known) && known < bones.Length && bones[known])
+                chosen = known;
+            if (chosen < 0)
+            {
+                var total = new float[bones.Length];
+                foreach (var w in mesh.boneWeights)
+                {
+                    if (w.boneIndex0 < total.Length) total[w.boneIndex0] += w.weight0;
+                    if (w.boneIndex1 < total.Length) total[w.boneIndex1] += w.weight1;
+                    if (w.boneIndex2 < total.Length) total[w.boneIndex2] += w.weight2;
+                    if (w.boneIndex3 < total.Length) total[w.boneIndex3] += w.weight3;
+                }
+                for (int i = 0; i < bones.Length; i++)
+                    if (bones[i] && total[i] > 0 && (chosen < 0 || total[i] > total[chosen])) chosen = i;
+                if (chosen >= 0) heaviestBone[mesh] = chosen;
+            }
+            return chosen < 0 ? (null, renderer.transform.localToWorldMatrix) : (bones[chosen], bones[chosen].localToWorldMatrix * bindposes[chosen]);
+        }
+
         internal static int[] SeamPartners(Mesh mesh, Vector3[] vertices)
         {
             var parent = new int[vertices.Length];
@@ -801,10 +850,9 @@ namespace ShapeForge
             var reference = ReferencePositions(body, shape, mode);
             bool reverse = mode == BodyReference.OtherActiveShapesAndTargetAt100;
             var sources = FrameWeights(body.sharedMesh, shape, reverse).ConvertAll(weight => new FitSource(body.sharedMesh, shape, method, weight, reference, reverse));
-            var worldToBody = body.transform.worldToLocalMatrix;
             return outfit =>
             {
-                var matrix = worldToBody * outfit.transform.localToWorldMatrix;
+                var matrix = MeshToBody(body, outfit);
                 var vertices = outfit.sharedMesh.vertices;
                 foreach (var source in sources)
                 {

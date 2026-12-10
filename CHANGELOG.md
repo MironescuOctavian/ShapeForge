@@ -15,6 +15,10 @@
   stays straight instead of breaking into steps (99th-percentile edge stretch 1.56 to 0.22), and accuracy against
   creator shapes is unchanged on average (59.6% to 59.5%): loose tops gain slightly, the jacket and shirt lose a few
   points. Tight edges now sit lower under the bust than with Wrap.
+- **Scaled outfit prefabs land on the body.** Outfits are now placed on the body through the bones they are
+  skinned to instead of their object transform. Many outfit prefabs scale the outfit object (for example to 1.5) and
+  let the bones put the mesh back in place; these were read 200 to 530 mm away from the body, so their shapes came out
+  wrong or empty. The preview, the brush and symmetry use the same mapping. Unscaled outfits are unchanged.
 - **Fabric keeps layers together.** Cloth lying on other cloth, such as overlapping front panels, pocket flaps and
   buttons, now moves with it, and points at the same place that are not welded, such as the lips of a pocket slit,
   stay joined. The Milltina jacket no longer opens a see-through gap at its hip pockets (up to 21 mm before), and

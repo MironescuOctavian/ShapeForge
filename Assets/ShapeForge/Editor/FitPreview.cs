@@ -366,7 +366,7 @@ namespace ShapeForge
             using var sample = BakeSample.Auto();
             var renderer = piece.Renderer;
             renderer.SetBlendShapeWeight(renderer.sharedMesh.GetBlendShapeIndex(targetShape), piece.Source == body && previewFit.Reverse ? 100 - weight : weight);
-            renderer.BakeMesh(piece.Baked);
+            renderer.BakeMesh(piece.Baked, true);
             var toWorld = renderer.localToWorldMatrix;
             piece.World = Array.ConvertAll(piece.Baked.vertices, toWorld.MultiplyPoint3x4);
             var normalsToWorld = renderer.worldToLocalMatrix.transpose;
@@ -1679,7 +1679,7 @@ namespace ShapeForge
             var piece = spanPiece;
             var previous = CurrentMotion(piece);
             var motion = (Vector3[])previous.Clone();
-            var inverse = piece.Renderer.worldToLocalMatrix;
+            var inverse = ShapeTransfer.WorldToMesh(piece.Renderer);
             for (int i = 0; i < motion.Length; i++)
                 if (InSelection(piece, i) && (piece.Protection == null || !piece.Protection[i]))
                     motion[i] += inverse.MultiplyVector(spanOffsets[i]) * spanStrength;
@@ -1881,7 +1881,7 @@ namespace ShapeForge
             float b = Vector3.Dot(Vector3.Cross(center - a, ac), normal) / denominator;
             float c = Vector3.Dot(Vector3.Cross(ab, center - a), normal) / denominator;
             var rest = piece.BrushRest[face.A] * (1 - b - c) + piece.BrushRest[face.B] * b + piece.BrushRest[face.C] * c;
-            var localToAvatar = SymmetryFrame.worldToLocalMatrix * piece.Source.transform.localToWorldMatrix;
+            var localToAvatar = SymmetryFrame.worldToLocalMatrix * ShapeTransfer.MeshToWorld(piece.Renderer).ToWorld;
             var avatarToLocal = localToAvatar.inverse;
             var avatarPoint = localToAvatar.MultiplyPoint3x4(rest);
             var meshCenter = localToAvatar.MultiplyPoint3x4(piece.Original.bounds.center);
@@ -1997,9 +1997,9 @@ namespace ShapeForge
                 return MoveSelectedVertices(strokePiece, strokeStart, world * unitsPerPixel);
             var avatar = SymmetryFrame;
             var step = avatar.worldToLocalMatrix.MultiplyVector(world * unitsPerPixel);
-            var avatarToLocal = strokePiece.Renderer.worldToLocalMatrix * avatar.localToWorldMatrix;
+            var avatarToLocal = ShapeTransfer.WorldToMesh(strokePiece.Renderer) * avatar.localToWorldMatrix;
             var motion = (Vector3[])strokeStart.Clone();
-            var inverse = strokePiece.Renderer.worldToLocalMatrix;
+            var inverse = ShapeTransfer.WorldToMesh(strokePiece.Renderer);
             for (int i = 0; i < motion.Length; i++)
             {
                 if (!InSelection(strokePiece, i) || !strokeVisible[strokePiece.BrushWeld[i]] || (strokePiece.Protection != null && strokePiece.Protection[i]))
@@ -2165,7 +2165,7 @@ namespace ShapeForge
                 Sample(a, b, c, normal);
             }
 
-            var inverse = piece.Renderer.worldToLocalMatrix;
+            var inverse = ShapeTransfer.WorldToMesh(piece.Renderer);
             var expanded = (Vector3[])pushes.Clone();
             for (int i = 0; i < pushes.Length; i++)
             {
@@ -2273,7 +2273,7 @@ namespace ShapeForge
                 try
                 {
                     renderer.SetBlendShapeWeight(shape, 0);
-                    renderer.BakeMesh(neutral);
+                    renderer.BakeMesh(neutral, true);
                     piece.RestWorld = Array.ConvertAll(neutral.vertices, renderer.localToWorldMatrix.MultiplyPoint3x4);
                 }
                 finally
@@ -2285,7 +2285,7 @@ namespace ShapeForge
             if (!PreviewBrushGeometry.AlignPatch(piece.RestWorld, piece.World, falloff, out var rotation, out var offset))
                 return;
 
-            var inverse = piece.Renderer.worldToLocalMatrix;
+            var inverse = ShapeTransfer.WorldToMesh(piece.Renderer);
             for (int i = 0; i < motion.Length; i++)
             {
                 if (falloff[i] <= 0) continue;
@@ -2299,7 +2299,7 @@ namespace ShapeForge
             if (piece.WorldNormals.Length != motion.Length) return;
             var skin = PickSurface(pieces[0]);
             var skinWinding = Mathf.Sign(pieces[0].Renderer.localToWorldMatrix.determinant);
-            var inverse = piece.Renderer.worldToLocalMatrix;
+            var inverse = ShapeTransfer.WorldToMesh(piece.Renderer);
             for (int i = 0; i < motion.Length; i++)
             {
                 int representative = piece.BrushWeld[i];
@@ -2583,7 +2583,7 @@ namespace ShapeForge
                 try
                 {
                     piece.Renderer.SetBlendShapeWeight(shape, piece.Source == body && previewFit.Reverse ? 100 : 0);
-                    piece.Renderer.BakeMesh(temporary);
+                    piece.Renderer.BakeMesh(temporary, true);
                     restPositions[i] = Array.ConvertAll(temporary.vertices, toWorld.MultiplyPoint3x4);
                     rest[i] = new ShapeTransfer.TriangleSurface(surfaces[i], restPositions[i]);
                 }

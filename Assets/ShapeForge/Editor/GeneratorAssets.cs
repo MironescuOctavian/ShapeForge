@@ -158,7 +158,7 @@ namespace ShapeForge
                 throw new InvalidOperationException("The original mesh asset for this generated mesh is missing.");
             var baseMesh = sourceInfo ? sourceInfo.original : original;
             var bodyMesh = body.sharedMesh;
-            var matrix = body.transform.worldToLocalMatrix * outfit.transform.localToWorldMatrix;
+            var matrix = ShapeTransfer.MeshToBody(body, outfit);
             var sync = ModularAvatarSync.Plan(outfit, body, root, out var bodyPath, out var syncStatus, shape, fit?.Reverse == true);
             string scriptPath = AssetDatabase.GUIDToAssetPath(GeneratorScriptGuid);
             if (!scriptPath.StartsWith("Assets/", StringComparison.Ordinal))

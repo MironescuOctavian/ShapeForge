@@ -621,7 +621,7 @@ namespace ShapeForge
 
             // One millimeter on a 1.4 m avatar, as Fabric measures it, in the units of the scaled piece meshes.
             detected.Clear();
-            var bodySize = body && body.sharedMesh ? Vector3.Scale(body.sharedMesh.bounds.size, body.transform.lossyScale) : Vector3.zero;
+            var bodySize = body && body.sharedMesh ? Vector3.Scale(body.sharedMesh.bounds.size, ShapeTransfer.MeshToWorld(body).ToWorld.lossyScale) : Vector3.zero;
             float millimeter = Mathf.Max(bodySize.x, Mathf.Max(bodySize.y, bodySize.z)) / 1400f;
             foreach (var piece in pieces.Where(p => p.CanGenerate))
                 if (TransferMethods.Detect(piece.Renderer, millimeter) is { } found)

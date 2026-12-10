@@ -75,7 +75,7 @@ namespace ShapeForge
                 return (named.Value, "its name says it is a belt, harness, choker or ring");
             if (named == TransferMethod.WrapSmooth)
                 return (named.Value, "its name says it is a bra, bikini, band or strap");
-            var shaped = ShapeOf(renderer.sharedMesh, renderer.transform.lossyScale, millimeter);
+            var shaped = ShapeOf(renderer.sharedMesh, ShapeTransfer.MeshToWorld(renderer).ToWorld.lossyScale, millimeter);
             return shaped == null ? null : (TransferMethod.WrapStiff, shaped);
         }
 

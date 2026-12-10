@@ -175,10 +175,9 @@ namespace ShapeForge
             bodyMotion = source.Deltas;
             bodyPeak = source.Peak;
             radius = Mathf.Max(bodyPeak, prior?.bodyPeak ?? 0) * .20f;
-            var worldToBody = body.transform.worldToLocalMatrix;
             foreach (var renderer in renderers)
             {
-                var p = new Piece { Source = renderer.sharedMesh, ToBody = worldToBody * renderer.transform.localToWorldMatrix };
+                var p = new Piece { Source = renderer.sharedMesh, ToBody = ShapeTransfer.MeshToBody(body, renderer) };
                 p.Winding = Mathf.Sign(p.ToBody.determinant);
                 pieces.Add(renderer, p);
                 try
