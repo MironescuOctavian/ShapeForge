@@ -126,7 +126,7 @@ namespace ShapeForge
             // Multi-scale body motion for the field solver, built on first use.
             internal BodyField Smoothed;
 
-            internal FitSource(Mesh mesh, string shape, TransferMethod method = TransferMethod.Wrap, float weight = 100, Vector3[] reference = null, bool reverse = false)
+            internal FitSource(Mesh mesh, string shape, TransferMethod method = TransferMethod.Fabric, float weight = 100, Vector3[] reference = null, bool reverse = false)
             {
                 ShapeName = shape;
                 Mesh = mesh;
@@ -227,7 +227,7 @@ namespace ShapeForge
         }
 
         internal static Mesh Generate(Mesh body, Mesh outfit, Matrix4x4 outfitToBody, out string warning, string shape, Vector3? up = null,
-            TransferMethod method = TransferMethod.Wrap)
+            TransferMethod method = TransferMethod.Fabric)
         {
             var vertices = outfit.vertices;
             var weights = FrameWeights(body, shape);
@@ -845,7 +845,7 @@ namespace ShapeForge
             return bounds;
         }
 
-        internal static Func<SkinnedMeshRenderer, bool> ShapeOverlap(SkinnedMeshRenderer body, string shape, TransferMethod method = TransferMethod.Wrap, BodyReference mode = BodyReference.Neutral)
+        internal static Func<SkinnedMeshRenderer, bool> ShapeOverlap(SkinnedMeshRenderer body, string shape, TransferMethod method = TransferMethod.Fabric, BodyReference mode = BodyReference.Neutral)
         {
             var reference = ReferencePositions(body, shape, mode);
             bool reverse = mode == BodyReference.OtherActiveShapesAndTargetAt100;

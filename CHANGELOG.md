@@ -3,11 +3,11 @@
 ## Unreleased
 
 ### Transfer
-- **Wrap solver (default).** Moves the garment with a smooth motion field around the body: each vertex takes the
+- **Wrap solver.** Moves the garment with a smooth motion field around the body: each vertex takes the
   Gaussian average of the body's motion around it, narrow on the skin and wider with the gap, then the motion is
   averaged over nearby garment vertices and cloth inside the shaped body is pushed out. Against creator-sculpted
   shapes on six Milltina outfits it matched the authored motion far more closely than Drape, without lumps or flaps,
-  and runs about four times faster. Saved windows switch to Wrap once.
+  and runs about four times faster.
 - **Wrap Smooth and Wrap Stiff.** Wrap with an extra smoothing pass over 20 mm or 40 mm of the garment, so hems,
   bands, belts and harnesses keep their shape where the skin under them slides unevenly, as under a shrinking bust.
 - **Fabric no longer tears tight edges.** Where neighboring cloth points would be sent far apart, as across the crease
@@ -15,6 +15,12 @@
   stays straight instead of breaking into steps (99th-percentile edge stretch 1.56 to 0.22), and accuracy against
   creator shapes is unchanged on average (59.6% to 59.5%): loose tops gain slightly, the jacket and shirt lose a few
   points. Tight edges now sit lower under the bust than with Wrap.
+- **Fabric is the default.** Against creator-made shapes on 16 garments from 8 outfits, Fabric matches 71.3% on
+  average against 67.8% for Wrap, with less edge stretch, and ties with Wrap on Breasts_Cow (66.2% and 66.4%). Saved
+  windows switch to Fabric once. Wrap stays in the menu for pieces whose creators made them cling to the body.
+- **Smooth hems.** Fabric keeps open edges, such as hems and the edges of bras and straps, on a smooth line. Edge
+  waviness on the Midnight Dominion bikini drops from 2.1 to 1.1 mm and on the chest belt from 0.8 to 0.4 mm, for
+  0.2 points of accuracy.
 - **Scaled outfit prefabs land on the body.** Outfits are now placed on the body through the bones they are
   skinned to instead of their object transform. Many outfit prefabs scale the outfit object (for example to 1.5) and
   let the bones put the mesh back in place; these were read 200 to 530 mm away from the body, so their shapes came out
@@ -25,15 +31,17 @@
   splits close on the hoodie and shirt as well. Accuracy against creator shapes rises slightly on average (59.5% to
   59.9% on Breasts_Small, 60.0% to 60.5% on Breasts_Cow).
 - **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
-  The menu lists the Wrap methods from closest to the skin to stiffest, then Fabric for loose clothing. Each method
+  The menu lists Fabric first, for most clothes, then the Wrap methods from closest to the skin to stiffest. Each method
   is described in plain terms with outfit examples. Advanced sets the default for pieces that do not choose their
   own, and pieces that follow it show their method in italics.
 
 ### Window
 - **Automatic methods.** Each piece starts on the method that suits it. Belts, harnesses, chokers, chains and rings
-  start on Wrap Stiff, recognised by name (in English and Japanese) or by shape: thin bands within 12 mm of an edge
-  and small solid parts. Bras, bikinis, bands and straps start on Wrap Smooth by name. The picks show in italics with
-  the reason on hover, and choosing another method overrides them.
+  start on Wrap Stiff, recognised by name (in English and Japanese), and so do small solid parts. Bras, bikinis, bands
+  and straps start on Fabric by name (an ID strap matched its creator's shape 81.8% with Fabric, 67.8% with Wrap
+  Smooth). Thin pieces are not sent to Wrap Stiff by shape: decorations lying on the skin follow it like cloth (a body
+  ornament matched 73.1% with Fabric, 22.6% with Wrap Stiff). The picks show in italics with the reason on hover, and
+  choosing another method overrides them.
 - **Piece list.** The list grows with the window instead of scrolling after six rows. Pieces the shape does not reach
   are folded into a "Not affected by this shape" group. Each piece shows Ready, Generated, Check fit or Failed instead
   of "Compatible", with details on hover.

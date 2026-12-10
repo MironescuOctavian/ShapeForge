@@ -21,7 +21,7 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 
 | Feature | Description |
 |---|---|
-| **Wrap transfer** | Moves the garment with a smooth motion field around the body: tight cloth follows the skin, loose cloth follows the overall shape. |
+| **Fabric transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
 | **Layered clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
 | **Multi-frame shapes** | Preserves the positive in-between frames of the source blendshape. |
 | **Scene View editor** | Previews the fit at any weight, with sculpting, smoothing, vertex editing, span straightening and undo. |
@@ -58,24 +58,26 @@ To build the package from source, see the [installation and release guide](docs/
 
 ## How it works
 
-The Wrap solver moves each garment with a smooth motion field around the body instead of copying the motion of the closest skin point:
+The Fabric solver, the default, treats each garment as one connected piece of cloth:
 
-- **Distance-aware field.** Each garment vertex takes the area-weighted Gaussian average of the body's motion around it in 3D. The average is narrow for cloth on the skin and widens with the gap, so tight cloth follows the body closely and loose cloth follows its overall shape.
-- **Coherent motion.** Because the field is smooth in space, cloth across a crease cannot fold into a flap, and layers, seams and small parts lying together move together.
-- **Contact.** Cloth that would end up inside the shaped body is pushed out to its surface, and the push is smoothed into the cloth around it.
+- **Body motion with distance.** Each cloth point takes the body's motion under it, blurred more the further the cloth stands off the skin, and counts it less the further away it is. Loose cloth that the body rises under hangs instead of rising fully.
+- **One cloth solve.** A single smooth solve over the whole garment spreads that motion through the fabric, so cloth across a crease cannot fold into a flap. Targets that would tear an edge apart count less, open edges such as hems and strap edges keep a smooth line, and cloth lying on other cloth, such as overlapping panels, buttons and pocket slits, moves with it.
+- **Contact.** Cloth that would end up inside the shaped body is pushed out and solved again.
+
+The Wrap solvers move each garment with a smooth motion field around the body instead: each vertex takes the Gaussian average of the body's motion around it, narrow on the skin and wider with the gap.
 
 Each outfit piece has its own method menu in the piece list, grouped by use, with a description on hover:
 
 | Method | Use it for |
 |---|---|
-| **Wrap** | Most clothes. The clothing hugs the body the way the outfit creator's own shape keys do. Recommended and the default. |
-| **Wrap Smooth** | Bra bands, the strip between the cups, necklines and straps that look wavy or bent with plain Wrap. |
+| **Fabric** | Most clothes: tops, bodysuits, leotards, bras, straps, hoodies and jackets. Recommended and the default. |
+| **Wrap** | Pieces that stay too loose with Fabric, such as fitted jackets and sweaters whose creators made them cling to the body. |
+| **Wrap Smooth** | Bra bands, necklines and straps that still look wavy or bent. |
 | **Wrap Stiff** | Belts, harnesses, chokers, O-rings, buckles and other hard parts that should not bend. |
-| **Fabric** | Loose hoodies, jackets and tops that should hang instead of sticking to the body. On tight pieces, edges under the bust stay lower than with Wrap. |
 
-Pieces start on the method that suits them. Belts, straps, chokers, chains and rings start on **Wrap Stiff**, recognised by name or by shape: thin bands and small solid parts. Bras and bikinis start on **Wrap Smooth**, recognised by name. These picks show in italics, with the reason on hover, and choosing another method overrides them. Other pieces use the default method set under **Advanced**.
+Pieces start on the method that suits them. Belts, harnesses, chokers, chains and rings start on **Wrap Stiff**, recognised by name, and so do small solid parts. Bras, bikinis, bands and straps start on **Fabric**, recognised by name. These picks show in italics, with the reason on hover, and choosing another method overrides them. Other pieces use the default method set under **Advanced**.
 
-Every method was scored against shapes the outfit creators made themselves. Drape and the classic Barycentric, Weighted and RBF transfers scored well below these four and are no longer offered; saved choices of them switch to Wrap.
+Every method was scored against shapes that outfit creators made themselves, on 16 garments from 8 outfits. Fabric matched them most closely on average (71% against 68% for Wrap) and bends edges and stretches straps the least. Drape and the classic Barycentric, Weighted and RBF transfers scored well below these four and are no longer offered; saved choices of them switch to Fabric.
 
 ## Compatibility
 

@@ -44,7 +44,7 @@ namespace ShapeForge
         }
 
         // pieceMethods overrides the method for individual pieces.
-        internal LayerFit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method = TransferMethod.Wrap, BodyReference mode = BodyReference.Neutral,
+        internal LayerFit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method = TransferMethod.Fabric, BodyReference mode = BodyReference.Neutral,
             IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
         {
             this.shape = shape;

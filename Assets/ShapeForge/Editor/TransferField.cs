@@ -9,37 +9,37 @@ namespace ShapeForge
     // package. The others are the classic per-vertex transfers. New methods go at the end so saved choices keep theirs.
     internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap, WrapSmooth, WrapStiff }
 
-    // Names and descriptions shown in the window. The menu lists the Wrap methods from closest to the skin to stiffest,
-    // then Fabric for loose clothing. Drape and the classic transfers scored well below these against creator-made
+    // Names and descriptions shown in the window. The menu lists Fabric first, for most clothes, then the Wrap methods
+    // from closest to the skin to stiffest. Drape and the classic transfers scored well below these against creator-made
     // shapes, so the window no longer offers them; the validation checks still run them.
     internal static class TransferMethods
     {
         internal static readonly TransferMethod[] Listed =
         {
-            TransferMethod.Wrap, TransferMethod.WrapSmooth, TransferMethod.WrapStiff, TransferMethod.Fabric,
+            TransferMethod.Fabric, TransferMethod.Wrap, TransferMethod.WrapSmooth, TransferMethod.WrapStiff,
         };
 
-        // A method the window offers: saved choices of methods it no longer lists become Wrap.
+        // A method the window offers: saved choices of methods it no longer lists become Fabric.
         internal static TransferMethod Offered(TransferMethod method) =>
-            Array.IndexOf(Listed, method) >= 0 ? method : TransferMethod.Wrap;
+            Array.IndexOf(Listed, method) >= 0 ? method : TransferMethod.Fabric;
 
         // What each method is for, in a few words, using the names avatar outfit buyers know.
         internal static string Purpose(TransferMethod method) => method switch
         {
-            TransferMethod.Wrap => "Most clothes (recommended)",
-            TransferMethod.WrapSmooth => "Bra bands, straps, necklines",
+            TransferMethod.Fabric => "Most clothes (recommended)",
+            TransferMethod.Wrap => "Clothes that hug the body closely",
+            TransferMethod.WrapSmooth => "Bands and straps that stay wavy",
             TransferMethod.WrapStiff => "Belts, harnesses, chokers",
-            TransferMethod.Fabric => "Loose hoodies, jackets, tops",
             _ => "",
         };
 
         internal static string MenuPath(TransferMethod method) => Label(method) + "  ·  " + Purpose(method);
 
-        // A separator goes before Fabric, apart from the Wrap methods.
-        internal static bool StartsGroup(TransferMethod method) => method == TransferMethod.Fabric;
+        // A separator goes before the Wrap methods, apart from Fabric.
+        internal static bool StartsGroup(TransferMethod method) => method == TransferMethod.Wrap;
 
         // Words in piece names that say what a piece is, in English and Japanese. Belts and other hard parts keep
-        // their shape; bras, bands and straps keep straight edges.
+        // their shape; bras, bands and straps take Fabric, which keeps their edges smooth.
         private static readonly string[] StiffWords = { "belt", "harness", "choker", "collar", "ring", "oring", "buckle", "chain", "cuff" };
         private static readonly string[] SmoothWords = { "bra", "bralette", "bikini", "bandeau", "band", "strap" };
         private static readonly System.Text.RegularExpressions.Regex StiffJapanese =
@@ -63,7 +63,7 @@ namespace ShapeForge
             if (StiffJapanese.IsMatch(name) || words.Any(w => Array.IndexOf(StiffWords, w) >= 0))
                 return TransferMethod.WrapStiff;
             if (SmoothJapanese.IsMatch(name) || words.Any(w => Array.IndexOf(SmoothWords, w) >= 0))
-                return TransferMethod.WrapSmooth;
+                return TransferMethod.Fabric;
             return null;
         }
 
@@ -73,7 +73,7 @@ namespace ShapeForge
             var named = Suggest(renderer.name);
             if (named == TransferMethod.WrapStiff)
                 return (named.Value, "its name says it is a belt, harness, choker or ring");
-            if (named == TransferMethod.WrapSmooth)
+            if (named == TransferMethod.Fabric)
                 return (named.Value, "its name says it is a bra, bikini, band or strap");
             var shaped = ShapeOf(renderer.sharedMesh, ShapeTransfer.MeshToWorld(renderer).ToWorld.lossyScale, millimeter);
             return shaped == null ? null : (TransferMethod.WrapStiff, shaped);
@@ -81,9 +81,8 @@ namespace ShapeForge
 
         private static readonly Dictionary<(Mesh, Vector3), string> shapes = new();
 
-        // Thin bands such as belts, straps, chains and chokers keep their shape: every point lies within 12 mm of an open
-        // edge and the piece is long rather than a patch, unlike pasties and bra cups. So do small closed parts such as
-        // rings and buckles. Measured once per mesh and scale.
+        // Small closed parts such as rings and buckles keep their shape. Thin open bands are not judged by shape: against
+        // creator-made shapes, ornaments and decals lying on the skin follow it like cloth. Measured once per mesh and scale.
         private static string ShapeOf(Mesh mesh, Vector3 scale, float millimeter)
         {
             if (!mesh || millimeter <= 0 || !mesh.isReadable)
@@ -132,25 +131,6 @@ namespace ShapeForge
                 if (bounds.size.magnitude <= 60)
                     result = "it is a small solid part, like a ring or buckle";
             }
-            else
-            {
-                var edgePoints = open.Select(i => points[i]).ToArray();
-                var welded = weld.Distinct().ToArray();
-                int stride = Mathf.Max(1, welded.Length / 1500);
-                var reach = new List<float>();
-                for (int i = 0; i < welded.Length; i += stride)
-                {
-                    var point = points[welded[i]];
-                    float nearest = float.MaxValue;
-                    foreach (var edgePoint in edgePoints)
-                        nearest = Mathf.Min(nearest, (edgePoint - point).sqrMagnitude);
-                    reach.Add(Mathf.Sqrt(nearest));
-                }
-                reach.Sort();
-                float halfWidth = Mathf.Max(reach[(int)(reach.Count * .95f)], 1);
-                if (halfWidth <= 12 && area >= 20 * halfWidth * halfWidth)
-                    result = "it is a thin band, like a belt, strap or choker";
-            }
             shapes[key] = result;
             return result;
         }
@@ -167,18 +147,19 @@ namespace ShapeForge
 
         internal static string Description(TransferMethod method) => method switch
         {
+            TransferMethod.Fabric =>
+                "Recommended for most clothes. The clothing moves like fabric: tight parts follow the body, loose parts " +
+                "hang, hems stay smooth, and layers, buttons and pockets stay together. Use it for tops, bodysuits, " +
+                "leotards, bras, straps, hoodies and jackets.",
             TransferMethod.Wrap =>
-                "Recommended for most clothes. The clothing hugs the body the way the outfit creator's own shape keys do. " +
-                "Use it for tops, bodysuits, leotards, dresses, sleeves and pants.",
+                "The clothing hugs the body as closely as it can. Try it when a piece stays too loose with Fabric, as with " +
+                "fitted jackets and sweaters whose creators made them cling to the body.",
             TransferMethod.WrapSmooth =>
-                "Like Wrap, but keeps lines straight. Try it when a bra band, the strip between the cups, a neckline or a " +
-                "strap looks wavy or bent after the shape. The piece hugs the body slightly less tightly.",
+                "Like Wrap, but keeps lines straight. Try it when a bra band, neckline or strap still looks wavy or bent. " +
+                "The piece hugs the body slightly less tightly.",
             TransferMethod.WrapStiff =>
                 "Keeps the piece's own shape and only moves it along with the body. Use it for belts, harnesses, chokers, " +
                 "O-rings, buckles and other hard parts that should not bend.",
-            TransferMethod.Fabric =>
-                "Lets loose clothing hang instead of sticking to the body, like an open hoodie's front panels. Use it for " +
-                "loose hoodies, jackets and tops. On tight pieces, edges under the bust stay lower than with Wrap.",
             _ => "",
         };
     }

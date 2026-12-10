@@ -12,7 +12,7 @@ namespace ShapeForge
             "Pick the body, the outfit and the body shape to copy. Edit Fit shows the result in the Scene view so you can fix spots before saving; Generate saves it right away. Hover over anything for help.";
 
         private const string OutfitSessionKey = "Octa.OutfitBlendshapeGenerator.Outfit";
-        [SerializeField] private TransferMethod transferMethod = TransferMethod.Wrap;
+        [SerializeField] private TransferMethod transferMethod = TransferMethod.Fabric;
         // Pieces that use a method other than the default, with their methods.
         [SerializeField] private List<SkinnedMeshRenderer> methodPieces = new();
         [SerializeField] private List<TransferMethod> methodChoices = new();
@@ -98,12 +98,12 @@ namespace ShapeForge
         private void OnEnable()
         {
             // Saved windows move to the current default method once.
-            if (settingsVersion < 2)
+            if (settingsVersion < 3)
             {
-                transferMethod = TransferMethod.Wrap;
-                settingsVersion = 2;
+                transferMethod = TransferMethod.Fabric;
+                settingsVersion = 3;
             }
-            // Choices of methods the window no longer offers move to Wrap.
+            // Choices of methods the window no longer offers move to Fabric.
             transferMethod = TransferMethods.Offered(transferMethod);
             for (int i = 0; i < methodChoices.Count; i++)
                 methodChoices[i] = TransferMethods.Offered(methodChoices[i]);
