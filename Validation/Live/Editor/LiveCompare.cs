@@ -256,7 +256,7 @@ namespace ShapeForge.Live
                         c.Generated = motion;
 
                         if (!rows.TryGetValue(pair.Key, out var row)) rows[pair.Key] = row = new StringBuilder(pair.Key);
-                        float tear = Tear(c, motion), split = Splits(c, motion);
+                        float tear = Tear(c, motion), split = Splits(c, motion), wave = Wave(c, motion);
                         worstTear = Mathf.Max(worstTear, tear);
                         if (c.Authored != null)
                         {
@@ -272,7 +272,7 @@ namespace ShapeForge.Live
                             row.Append($" | {score:F1}%");
                         }
                         else row.Append(" | -");
-                        row.Append($" t{tear:F2}");
+                        row.Append($" t{tear:F2} w{wave:F1}");
                         if (split > 0) row.Append($" s{split:F0}");
                     }
                     text.AppendLine($"{variant}: average {(scored > 0 ? accuracy / scored : 0):F1}% over {scored}, worst stretch {worstTear:F2}, {watch.ElapsedMilliseconds} ms");
@@ -350,6 +350,54 @@ namespace ShapeForge.Live
             if (stretch.Count == 0) return 0;
             stretch.Sort();
             return stretch[(int)(stretch.Count * .99f)];
+        }
+
+        // How far open edges bend out of line, in mm: for each edge point between two edge neighbors, the change from rest
+        // of its offset from their midpoint, at the 95th percentile of edge points that move.
+        public static float Wave(Case c, Vector3[] motion)
+        {
+            var weld = new int[c.GarmentRest.Length];
+            var cells = new Dictionary<Vector3Int, int>();
+            for (int i = 0; i < weld.Length; i++)
+            {
+                var key = Vector3Int.RoundToInt(c.GarmentRest[i] / (c.Millimeter * .01f));
+                if (!cells.TryGetValue(key, out int first)) cells[key] = first = i;
+                weld[i] = first;
+            }
+            var edges = new Dictionary<(int, int), int>();
+            var t = c.GarmentTriangles;
+            for (int i = 0; i + 2 < t.Length; i += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = weld[t[i + k]], b = weld[t[i + (k + 1) % 3]];
+                    if (a == b) continue;
+                    var e = a < b ? (a, b) : (b, a);
+                    edges.TryGetValue(e, out int n);
+                    edges[e] = n + 1;
+                }
+            var neighbors = new Dictionary<int, List<int>>();
+            foreach (var e in edges)
+            {
+                if (e.Value != 1) continue;
+                if (!neighbors.TryGetValue(e.Key.Item1, out var l1)) neighbors[e.Key.Item1] = l1 = new List<int>();
+                if (!neighbors.TryGetValue(e.Key.Item2, out var l2)) neighbors[e.Key.Item2] = l2 = new List<int>();
+                l1.Add(e.Key.Item2);
+                l2.Add(e.Key.Item1);
+            }
+            var bends = new List<float>();
+            foreach (var pair in neighbors)
+            {
+                if (pair.Value.Count != 2) continue;
+                int i = pair.Key, a = pair.Value[0], b = pair.Value[1];
+                if (motion[i].magnitude < c.Millimeter * .5f) continue;
+                var p = c.GarmentRest;
+                var rest = (p[a] + p[b]) * .5f - p[i];
+                var moved = (p[a] + motion[a] + p[b] + motion[b]) * .5f - p[i] - motion[i];
+                bends.Add((moved - rest).magnitude / c.Millimeter);
+            }
+            if (bends.Count == 0) return 0;
+            bends.Sort();
+            return bends[(int)(bends.Count * .95f)];
         }
 
         // Unwelded vertices at the same place that the motion pulls more than 2 mm apart.
