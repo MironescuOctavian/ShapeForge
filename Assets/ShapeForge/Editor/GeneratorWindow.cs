@@ -16,7 +16,6 @@ namespace ShapeForge
         // Pieces that use a method other than the default, with their methods.
         [SerializeField] private List<SkinnedMeshRenderer> methodPieces = new();
         [SerializeField] private List<TransferMethod> methodChoices = new();
-        private static GUIContent[] methodLabels;
         // 1: Fabric became the default transfer. Windows saved earlier switch to it once.
         [SerializeField] private int settingsVersion;
         [SerializeField] private bool reviewHiddenShapes;
@@ -316,20 +315,11 @@ namespace ShapeForge
             showAdvanced = EditorGUILayout.Foldout(showAdvanced, "Advanced · " + TransferMethods.Label(transferMethod), true);
             if (showAdvanced)
             {
-                methodLabels ??= Array.ConvertAll(TransferMethods.Listed, m => new GUIContent(TransferMethods.Label(m)));
-                int current = Array.IndexOf(TransferMethods.Listed, transferMethod);
-                int next = EditorGUILayout.Popup(new GUIContent("Default Method",
+                var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("Default Method",
                     "How pieces follow the body unless they choose their own method in the piece list. " +
-                    TransferMethods.Description(transferMethod)), current, methodLabels);
+                    TransferMethods.Description(transferMethod)));
+                MethodMenu(rect, transferMethod, null, SetDefaultMethod);
                 EditorGUILayout.LabelField(TransferMethods.Description(transferMethod), footer);
-                if (next >= 0 && TransferMethods.Listed[next] != transferMethod)
-                {
-                    transferMethod = TransferMethods.Listed[next];
-                    results.Clear();
-                    summary = null;
-                    InvalidateSelection();
-                    GUIUtility.ExitGUI();
-                }
             }
             bool sourceShape = validBody && shapeNames.Contains(sourceShapeName);
 
@@ -640,30 +630,66 @@ namespace ShapeForge
         // The method popup on a piece row. Choosing the default method returns the piece to following the default.
         private void DrawPieceMethod(SkinnedMeshRenderer renderer)
         {
-            methodLabels ??= Array.ConvertAll(TransferMethods.Listed, m => new GUIContent(TransferMethods.Label(m)));
             var method = MethodFor(renderer);
             bool own = methodPieces.Contains(renderer);
-            var rect = GUILayoutUtility.GetRect(96, EditorGUIUtility.singleLineHeight, EditorStyles.popup, GUILayout.Width(96));
+            var rect = GUILayoutUtility.GetRect(104, EditorGUIUtility.singleLineHeight, EditorStyles.popup, GUILayout.Width(104));
             GUI.Label(rect, new GUIContent("", (own ? "" : "Uses the default method. ") + TransferMethods.Description(method)));
             using (new EditorGUI.DisabledScope(editSession?.Active == true))
+                MethodMenu(rect, method, own ? null : "", next => SetPieceMethod(renderer, next));
+        }
+
+        // A dropdown that lists the methods in groups, each with what it is for. The default is marked. A piece that
+        // follows the default shows its method in italics.
+        private void MethodMenu(Rect rect, TransferMethod current, string inherited, Action<TransferMethod> choose)
+        {
+            var style = inherited != null ? new GUIStyle(EditorStyles.popup) { fontStyle = FontStyle.Italic } : EditorStyles.popup;
+            if (!EditorGUI.DropdownButton(rect, new GUIContent(TransferMethods.Label(current)), FocusType.Keyboard, style))
+                return;
+            var menu = new GenericMenu();
+            foreach (var method in TransferMethods.Listed)
             {
-                int next = EditorGUI.Popup(rect, Array.IndexOf(TransferMethods.Listed, method), methodLabels);
-                if (next < 0 || TransferMethods.Listed[next] == method)
-                    return;
-                int index = methodPieces.IndexOf(renderer);
-                if (index >= 0)
-                {
-                    methodPieces.RemoveAt(index);
-                    methodChoices.RemoveAt(index);
-                }
-                if (TransferMethods.Listed[next] != transferMethod)
-                {
-                    methodPieces.Add(renderer);
-                    methodChoices.Add(TransferMethods.Listed[next]);
-                }
-                results.Remove(renderer);
-                summary = null;
+                if (TransferMethods.StartsGroup(method))
+                    menu.AddSeparator("");
+                var path = TransferMethods.MenuPath(method) + (method == transferMethod ? "  (default)" : "");
+                var chosen = method;
+                menu.AddItem(new GUIContent(path), method == current, () => choose(chosen));
             }
+            menu.DropDown(rect);
+        }
+
+        private void SetDefaultMethod(TransferMethod method)
+        {
+            if (method == transferMethod)
+                return;
+            transferMethod = method;
+            // Pieces that chose the new default now simply follow it.
+            for (int i = methodChoices.Count - 1; i >= 0; i--)
+                if (methodChoices[i] == method)
+                {
+                    methodPieces.RemoveAt(i);
+                    methodChoices.RemoveAt(i);
+                }
+            results.Clear();
+            summary = null;
+            InvalidateSelection();
+        }
+
+        private void SetPieceMethod(SkinnedMeshRenderer renderer, TransferMethod method)
+        {
+            int index = methodPieces.IndexOf(renderer);
+            if (index >= 0)
+            {
+                methodPieces.RemoveAt(index);
+                methodChoices.RemoveAt(index);
+            }
+            if (method != transferMethod)
+            {
+                methodPieces.Add(renderer);
+                methodChoices.Add(method);
+            }
+            results.Remove(renderer);
+            summary = null;
+            Repaint();
         }
 
         private void StatusRow(string label, bool present, string value)

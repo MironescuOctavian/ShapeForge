@@ -8,7 +8,8 @@ namespace ShapeForge
     // package. The others are the classic per-vertex transfers. New methods go at the end so saved choices keep theirs.
     internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap, WrapSmooth, WrapStiff }
 
-    // Names and descriptions shown in the window, in the order the menus list them.
+    // Names and descriptions shown in the window. The menu lists the Wrap methods from closest to the skin to stiffest,
+    // then the methods for special cases, then the classic transfers in a submenu.
     internal static class TransferMethods
     {
         internal static readonly TransferMethod[] Listed =
@@ -16,6 +17,29 @@ namespace ShapeForge
             TransferMethod.Wrap, TransferMethod.WrapSmooth, TransferMethod.WrapStiff, TransferMethod.Fabric,
             TransferMethod.Drape, TransferMethod.Barycentric, TransferMethod.Weighted, TransferMethod.RBF,
         };
+
+        // What each method is for, in a few words.
+        internal static string Purpose(TransferMethod method) => method switch
+        {
+            TransferMethod.Wrap => "Fitted fabric",
+            TransferMethod.WrapSmooth => "Edges and straps",
+            TransferMethod.WrapStiff => "Belts and rigid parts",
+            TransferMethod.Fabric => "Loose, hanging cloth",
+            TransferMethod.Drape => "Cloth across gaps",
+            _ => "Classic transfer",
+        };
+
+        // Menu path. A slash makes a submenu.
+        internal static string MenuPath(TransferMethod method) => IsClassic(method)
+            ? "Classic transfers/" + Label(method)
+            : Label(method) + "  ·  " + Purpose(method);
+
+        internal static bool IsClassic(TransferMethod method) =>
+            method == TransferMethod.Barycentric || method == TransferMethod.Weighted || method == TransferMethod.RBF;
+
+        // A separator goes before the first method of each group.
+        internal static bool StartsGroup(TransferMethod method) =>
+            method == TransferMethod.Fabric || method == TransferMethod.Barycentric;
 
         internal static bool IsWrap(TransferMethod method) =>
             method == TransferMethod.Wrap || method == TransferMethod.WrapSmooth || method == TransferMethod.WrapStiff;
