@@ -77,7 +77,7 @@ Each outfit piece has its own method menu in the piece list, grouped by use, wit
 
 Pieces start on the method that suits them. Belts, harnesses, chokers, chains and rings start on **Wrap Stiff**, recognised by name, and so do small solid parts. Bras, bikinis, bands and straps start on **Fabric**, recognised by name. These picks show in italics, with the reason on hover, and choosing another method overrides them. Other pieces use the default method set under **Advanced**.
 
-Every method was scored against shapes that outfit creators made themselves, on 16 garments from 8 outfits. Fabric matched them most closely on average (71% against 68% for Wrap) and bends edges and stretches straps the least. Drape and the classic Barycentric, Weighted and RBF transfers scored well below these four and are no longer offered; saved choices of them switch to Fabric.
+Every method was scored against shapes that outfit creators made themselves, on 16 garments from 8 outfits. Fabric matched them most closely on average (72% against 68% for Wrap) and bends edges and stretches straps the least. Drape and the classic Barycentric, Weighted and RBF transfers scored well below these four and are no longer offered; saved choices of them switch to Fabric.
 
 ## Compatibility
 

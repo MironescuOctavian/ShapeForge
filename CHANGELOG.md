@@ -15,8 +15,8 @@
   stays straight instead of breaking into steps (99th-percentile edge stretch 1.56 to 0.22), and accuracy against
   creator shapes is unchanged on average (59.6% to 59.5%): loose tops gain slightly, the jacket and shirt lose a few
   points. Tight edges now sit lower under the bust than with Wrap.
-- **Fabric is the default.** Against creator-made shapes on 16 garments from 8 outfits, Fabric matches 71.3% on
-  average against 67.8% for Wrap, with less edge stretch, and ties with Wrap on Breasts_Cow (66.2% and 66.4%). Saved
+- **Fabric is the default.** Against creator-made shapes on 16 garments from 8 outfits, Fabric matches 71.8% on
+  average against 67.8% for Wrap, with less edge stretch, and 66.7% against 66.4% on Breasts_Cow. Saved
   windows switch to Fabric once. Wrap stays in the menu for pieces whose creators made them cling to the body.
 - **Smooth hems.** Fabric keeps open edges, such as hems and the edges of bras and straps, on a smooth line. Edge
   waviness on the Midnight Dominion bikini drops from 2.1 to 1.1 mm and on the chest belt from 0.8 to 0.4 mm, for

@@ -13,9 +13,9 @@ namespace ShapeForge
         public static float Smoothing = 6f;
         // Body motion is blurred over this many mm of body surface per mm of gap, because fabric that stands off the
         // skin does not follow its small hills and hollows.
-        public static float SigmaPerGap = 1f;
+        public static float SigmaPerGap = .7f;
         // How strongly a vertex follows its body match: full at contact, falling with the gap toward the floor.
-        public static float ConfidenceGap = 12f;
+        public static float ConfidenceGap = 20f;
         public static float ConfidenceFloor = .05f;
         // Loose fabric hangs. The upward part of its motion fades as exp(-gap / Gravity), gap in mm.
         public static float Gravity = 50f;
