@@ -33,6 +33,9 @@ namespace ShapeForge
         // strongly, fading over LayerReach mm, so the layers move as one instead of opening a gap. Zero turns it off.
         public static float LayerLink = 1f;
         public static float LayerReach = 3f;
+        // Open edges, like hems and the edges of bras and straps, resist bending along their length this strongly, so
+        // they keep a smooth line where the skin under them moves unevenly. Zero turns it off.
+        public static float HemStiffness = .5f;
         public static float ContactWeight = 20f;
         public static int CollisionPasses = 6;
         public static int Iterations = 800;
@@ -421,6 +424,38 @@ namespace ShapeForge
             return links.Count > 0 ? graph.WithLinks(links) : graph;
         }
 
+        // Ties each open-edge point to its neighbors along the edge and to the next ones beyond, so a hem keeps a smooth
+        // line where the body under it moves unevenly.
+        private static Graph StiffenHems(Graph graph, Mesh outfit, int[] node, float stiffness)
+        {
+            var uses = new Dictionary<(int, int), int>();
+            var triangles = outfit.triangles;
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = node[triangles[t + k]], b = node[triangles[t + (k + 1) % 3]];
+                    if (a == b) continue;
+                    var edge = a < b ? (a, b) : (b, a);
+                    uses.TryGetValue(edge, out int n);
+                    uses[edge] = n + 1;
+                }
+            var along = new Dictionary<int, List<int>>();
+            var links = new List<(int A, int B, float Weight)>();
+            foreach (var (edge, n) in uses)
+            {
+                if (n != 1) continue;
+                links.Add((edge.Item1, edge.Item2, stiffness));
+                if (!along.TryGetValue(edge.Item1, out var first)) along[edge.Item1] = first = new List<int>();
+                if (!along.TryGetValue(edge.Item2, out var second)) along[edge.Item2] = second = new List<int>();
+                first.Add(edge.Item2);
+                second.Add(edge.Item1);
+            }
+            foreach (var (_, next) in along)
+                if (next.Count == 2)
+                    links.Add((next[0], next[1], stiffness * .5f));
+            return links.Count > 0 ? graph.WithLinks(links) : graph;
+        }
+
         // The Fabric transfer. Each cloth vertex takes the body motion at its foot point, blurred by its distance from
         // the skin; loose cloth rises less than the body under it; one global solve spreads the targets over the fabric
         // with a stiffness that is the same on dense and sparse meshes; runs that bridge a hollow follow their ends; and
@@ -527,6 +562,7 @@ namespace ShapeForge
                 confidence = guarded;
             }
             var solver = SolverTuning.LayerLink > 0 ? LinkLayers(graph, outfit, partners, node, points, mm) : graph;
+            if (SolverTuning.HemStiffness > 0) solver = StiffenHems(solver, outfit, node, SolverTuning.HemStiffness);
             float lambda = SolverTuning.Smoothing * mm * SolverTuning.Smoothing * mm;
             var diag = new float[count];
             var rhs = new Vector3[count];
