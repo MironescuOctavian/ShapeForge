@@ -73,7 +73,7 @@ Each outfit piece has its own method menu in the piece list, grouped by use, wit
 | **Wrap Stiff** | Belts, harnesses, chokers, O-rings, buckles and other hard parts that should not bend. |
 | **Fabric** | Loose hoodies, jackets and tops that should hang instead of sticking to the body. Not for tight pieces: their edges can tear under the bust. |
 
-**Advanced** sets the default method for pieces that do not choose their own. **Suggest Methods** picks Wrap Stiff or Wrap Smooth from the piece names.
+Pieces start on the method that suits them. Belts, straps, chokers, chains and rings start on **Wrap Stiff**, recognised by name or by shape: thin bands and small solid parts. Bras and bikinis start on **Wrap Smooth**, recognised by name. These picks show in italics, with the reason on hover, and choosing another method overrides them. Other pieces use the default method set under **Advanced**.
 
 Every method was scored against shapes the outfit creators made themselves. Drape and the classic Barycentric, Weighted and RBF transfers scored well below these four and are no longer offered; saved choices of them switch to Wrap.
 

@@ -67,6 +67,94 @@ namespace ShapeForge
             return null;
         }
 
+        // The method a piece starts with, and why, from its name and then its shape. Null when neither says.
+        internal static (TransferMethod Method, string Reason)? Detect(SkinnedMeshRenderer renderer, float millimeter)
+        {
+            var named = Suggest(renderer.name);
+            if (named == TransferMethod.WrapStiff)
+                return (named.Value, "its name says it is a belt, harness, choker or ring");
+            if (named == TransferMethod.WrapSmooth)
+                return (named.Value, "its name says it is a bra, bikini, band or strap");
+            var shaped = ShapeOf(renderer.sharedMesh, renderer.transform.lossyScale, millimeter);
+            return shaped == null ? null : (TransferMethod.WrapStiff, shaped);
+        }
+
+        private static readonly Dictionary<(Mesh, Vector3), string> shapes = new();
+
+        // Thin bands such as belts, straps, chains and chokers keep their shape: every point lies within 12 mm of an open
+        // edge and the piece is long rather than a patch, unlike pasties and bra cups. So do small closed parts such as
+        // rings and buckles. Measured once per mesh and scale.
+        private static string ShapeOf(Mesh mesh, Vector3 scale, float millimeter)
+        {
+            if (!mesh || millimeter <= 0 || !mesh.isReadable)
+                return null;
+            var key = (mesh, scale);
+            if (shapes.TryGetValue(key, out var known))
+                return known;
+            var points = mesh.vertices;
+            for (int i = 0; i < points.Length; i++)
+                points[i] = Vector3.Scale(points[i], scale) / millimeter;
+            var triangles = mesh.triangles;
+
+            // Weld split vertices so UV seams do not count as open edges.
+            var weld = new int[points.Length];
+            var cells = new Dictionary<Vector3Int, int>();
+            for (int i = 0; i < points.Length; i++)
+            {
+                var cell = Vector3Int.RoundToInt(points[i] * 100);
+                if (!cells.TryGetValue(cell, out int first)) cells[cell] = first = i;
+                weld[i] = first;
+            }
+            var edges = new Dictionary<(int, int), int>();
+            double area = 0;
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                var a = points[triangles[t]];
+                area += Vector3.Cross(points[triangles[t + 1]] - a, points[triangles[t + 2]] - a).magnitude * .5;
+                for (int e = 0; e < 3; e++)
+                {
+                    int u = weld[triangles[t + e]], v = weld[triangles[t + (e + 1) % 3]];
+                    if (u == v) continue;
+                    var edge = u < v ? (u, v) : (v, u);
+                    edges.TryGetValue(edge, out int count);
+                    edges[edge] = count + 1;
+                }
+            }
+            var open = new HashSet<int>();
+            foreach (var edge in edges)
+                if (edge.Value == 1) { open.Add(edge.Key.Item1); open.Add(edge.Key.Item2); }
+
+            string result = null;
+            if (open.Count == 0)
+            {
+                var bounds = new Bounds(points[0], Vector3.zero);
+                foreach (var point in points) bounds.Encapsulate(point);
+                if (bounds.size.magnitude <= 60)
+                    result = "it is a small solid part, like a ring or buckle";
+            }
+            else
+            {
+                var edgePoints = open.Select(i => points[i]).ToArray();
+                var welded = weld.Distinct().ToArray();
+                int stride = Mathf.Max(1, welded.Length / 1500);
+                var reach = new List<float>();
+                for (int i = 0; i < welded.Length; i += stride)
+                {
+                    var point = points[welded[i]];
+                    float nearest = float.MaxValue;
+                    foreach (var edgePoint in edgePoints)
+                        nearest = Mathf.Min(nearest, (edgePoint - point).sqrMagnitude);
+                    reach.Add(Mathf.Sqrt(nearest));
+                }
+                reach.Sort();
+                float halfWidth = Mathf.Max(reach[(int)(reach.Count * .95f)], 1);
+                if (halfWidth <= 12 && area >= 20 * halfWidth * halfWidth)
+                    result = "it is a thin band, like a belt, strap or choker";
+            }
+            shapes[key] = result;
+            return result;
+        }
+
         internal static bool IsWrap(TransferMethod method) =>
             method == TransferMethod.Wrap || method == TransferMethod.WrapSmooth || method == TransferMethod.WrapStiff;
 

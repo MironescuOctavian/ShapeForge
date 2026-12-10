@@ -32,6 +32,8 @@ namespace ShapeForge
         [SerializeField] private SkinnedMeshRenderer manualBody;
         private readonly HashSet<SkinnedMeshRenderer> uncheckedPieces = new();
         private readonly Dictionary<SkinnedMeshRenderer, GeneratorAssets.PieceResult> results = new();
+        // Methods picked automatically for pieces whose name or shape says what they are, with the reason.
+        private readonly Dictionary<SkinnedMeshRenderer, (TransferMethod Method, string Reason)> detected = new();
         private Piece[] pieces = Array.Empty<Piece>();
         private Transform avatarRoot;
         private SkinnedMeshRenderer detectedBody;
@@ -103,15 +105,8 @@ namespace ShapeForge
             }
             // Choices of methods the window no longer offers move to Wrap.
             transferMethod = TransferMethods.Offered(transferMethod);
-            for (int i = methodChoices.Count - 1; i >= 0; i--)
-            {
+            for (int i = 0; i < methodChoices.Count; i++)
                 methodChoices[i] = TransferMethods.Offered(methodChoices[i]);
-                if (methodChoices[i] == transferMethod && i < methodPieces.Count)
-                {
-                    methodPieces.RemoveAt(i);
-                    methodChoices.RemoveAt(i);
-                }
-            }
             minSize = new Vector2(400, 440);
             saveChangesMessage = "Save the ShapeForge corrections before closing?";
             wantsMouseMove = true;
@@ -395,16 +390,10 @@ namespace ShapeForge
             EditorGUILayout.Space(8);
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label(new GUIContent("Outfit pieces", "Generate the shape only for clothing near the selected body shape."), EditorStyles.boldLabel);
+                GUILayout.Label(new GUIContent("Outfit pieces",
+                    "Generate the shape only for clothing near the selected body shape. Belts, straps, chokers and rings start on Wrap Stiff and bras and bikinis on Wrap Smooth, recognised by name or shape and shown in italics. Pick another method to change it."),
+                    EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                using (new EditorGUI.DisabledScope(!pieces.Any(p => p.CanGenerate) || editSession?.Active == true))
-                {
-                    var suggest = new GUIContent("Suggest Methods",
-                        "Pick Wrap Stiff for belts, harnesses, chokers and rings, and Wrap Smooth for bras, bikinis, bands and straps, from the piece names. You can change any choice afterwards.");
-                    if (GUILayout.Button(suggest, EditorStyles.miniButton, GUILayout.Width(EditorStyles.miniButton.CalcSize(suggest).x + 8)))
-                        SuggestMethods();
-                    GUILayout.Space(6);
-                }
                 using (new EditorGUI.DisabledScope(!pieces.Any(p => p.CanGenerate)))
                 {
                     if (GUILayout.Button(new GUIContent("All", "Check every piece that can receive this shape."), EditorStyles.miniButton, GUILayout.Width(42)))
@@ -629,6 +618,14 @@ namespace ShapeForge
                 .Select(r => new Piece(r, body, avatarRoot, overlapsRegion, sourceShapeName, sourceAvailable))
                 .OrderBy(piece => piece.OutsideRegion)
                 .ToArray();
+
+            // One millimeter on a 1.4 m avatar, as Fabric measures it, in the units of the scaled piece meshes.
+            detected.Clear();
+            var bodySize = body && body.sharedMesh ? Vector3.Scale(body.sharedMesh.bounds.size, body.transform.lossyScale) : Vector3.zero;
+            float millimeter = Mathf.Max(bodySize.x, Mathf.Max(bodySize.y, bodySize.z)) / 1400f;
+            foreach (var piece in pieces.Where(p => p.CanGenerate))
+                if (TransferMethods.Detect(piece.Renderer, millimeter) is { } found)
+                    detected[piece.Renderer] = found;
         }
 
         private void DrawPiece(Piece piece, bool sourceShape)
@@ -699,36 +696,21 @@ namespace ShapeForge
         private static bool NeedsCheck(GeneratorAssets.PieceResult result) =>
             result.Message != null && (result.Message.Contains("pass limit") || result.Message.Contains("no usable base normals"));
 
-        // Sets a method on each piece whose name says what it is. Pieces with other names keep their method.
-        private void SuggestMethods()
-        {
-            var suggested = new List<string>();
-            foreach (var piece in pieces.Where(p => p.CanGenerate))
-            {
-                var method = TransferMethods.Suggest(piece.Renderer.name);
-                if (method == null) continue;
-                SetPieceMethod(piece.Renderer, method.Value);
-                suggested.Add($"{TransferMethods.Label(method.Value)} for {piece.Renderer.name}");
-            }
-            summary = suggested.Count > 0
-                ? "Suggested " + string.Join(", ", suggested) + ". Other pieces keep their method. Change any piece in its menu."
-                : "No piece names matched. Belts, harnesses, chokers and rings get Wrap Stiff; bras, bikinis, bands and straps get Wrap Smooth.";
-            summaryType = MessageType.Info;
-            Repaint();
-        }
+        // The method a piece uses without a choice of its own: the detected one, or the default.
+        private TransferMethod AutomaticMethod(SkinnedMeshRenderer renderer) =>
+            detected.TryGetValue(renderer, out var found) ? found.Method : transferMethod;
 
         private TransferMethod MethodFor(SkinnedMeshRenderer renderer)
         {
             int index = methodPieces.IndexOf(renderer);
-            return index >= 0 ? methodChoices[index] : transferMethod;
+            return index >= 0 && index < methodChoices.Count ? methodChoices[index] : AutomaticMethod(renderer);
         }
 
         private Dictionary<SkinnedMeshRenderer, TransferMethod> PieceMethods()
         {
             var chosen = new Dictionary<SkinnedMeshRenderer, TransferMethod>();
-            for (int i = 0; i < methodPieces.Count && i < methodChoices.Count; i++)
-                if (methodPieces[i])
-                    chosen[methodPieces[i]] = methodChoices[i];
+            foreach (var piece in pieces)
+                chosen[piece.Renderer] = MethodFor(piece.Renderer);
             return chosen;
         }
 
@@ -737,8 +719,11 @@ namespace ShapeForge
         {
             var method = MethodFor(renderer);
             bool own = methodPieces.Contains(renderer);
+            var why = own ? "" : detected.TryGetValue(renderer, out var found)
+                ? $"Picked automatically because {found.Reason}. "
+                : "Uses the default method from Advanced. ";
             var rect = GUILayoutUtility.GetRect(104, EditorGUIUtility.singleLineHeight, EditorStyles.popup, GUILayout.Width(104));
-            GUI.Label(rect, new GUIContent("", (own ? "" : "Uses the default method from Advanced. ") + TransferMethods.Description(method)));
+            GUI.Label(rect, new GUIContent("", why + TransferMethods.Description(method)));
             using (new EditorGUI.DisabledScope(editSession?.Active == true))
                 MethodMenu(rect, method, own ? null : "", next => SetPieceMethod(renderer, next));
         }
@@ -767,9 +752,9 @@ namespace ShapeForge
             if (method == transferMethod)
                 return;
             transferMethod = method;
-            // Pieces that chose the new default now simply follow it.
+            // Pieces that chose what they would now get anyway simply follow it.
             for (int i = methodChoices.Count - 1; i >= 0; i--)
-                if (methodChoices[i] == method)
+                if (i < methodPieces.Count && methodChoices[i] == AutomaticMethod(methodPieces[i]))
                 {
                     methodPieces.RemoveAt(i);
                     methodChoices.RemoveAt(i);
@@ -787,7 +772,7 @@ namespace ShapeForge
                 methodPieces.RemoveAt(index);
                 methodChoices.RemoveAt(index);
             }
-            if (method != transferMethod)
+            if (method != AutomaticMethod(renderer))
             {
                 methodPieces.Add(renderer);
                 methodChoices.Add(method);

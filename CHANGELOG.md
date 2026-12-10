@@ -16,8 +16,10 @@
   own, and pieces that follow it show their method in italics.
 
 ### Window
-- **Suggest Methods.** Picks Wrap Stiff for belts, harnesses, chokers and rings and Wrap Smooth for bras, bikinis,
-  bands and straps from the piece names, in English and Japanese. Other pieces keep their method.
+- **Automatic methods.** Each piece starts on the method that suits it. Belts, harnesses, chokers, chains and rings
+  start on Wrap Stiff, recognised by name (in English and Japanese) or by shape: thin bands within 12 mm of an edge
+  and small solid parts. Bras, bikinis, bands and straps start on Wrap Smooth by name. The picks show in italics with
+  the reason on hover, and choosing another method overrides them.
 - **Piece list.** The list grows with the window instead of scrolling after six rows. Pieces the shape does not reach
   are folded into a "Not affected by this shape" group. Each piece shows Ready, Generated, Check fit or Failed instead
   of "Compatible", with details on hover.
