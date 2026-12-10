@@ -178,7 +178,7 @@ namespace ShapeForge
                 "O-rings, buckles and other hard parts that should not bend.",
             TransferMethod.Fabric =>
                 "Lets loose clothing hang instead of sticking to the body, like an open hoodie's front panels. Use it for " +
-                "loose hoodies, jackets and tops. Not for tight pieces: their edges can tear under the bust.",
+                "loose hoodies, jackets and tops. On tight pieces, edges under the bust stay lower than with Wrap.",
             _ => "",
         };
     }

@@ -25,6 +25,10 @@ namespace ShapeForge
         public static float SpanHollow = 5f;
         // Cloth that started outside the body ends at least this far outside it, or at its rest gap if closer.
         public static float Clearance = 1f;
+        // A target that would stretch or squash an edge to its neighbor by more than this fraction counts less, so the
+        // fabric fills it in from around it instead of tearing where the skin under it stretches sharply, as under a
+        // shrinking bust. Zero turns it off.
+        public static float TearGuard = .2f;
         public static float ContactWeight = 20f;
         public static int CollisionPasses = 6;
         public static int Iterations = 800;
@@ -363,6 +367,28 @@ namespace ShapeForge
                 throw new InvalidOperationException("No outfit vertices matched the deforming body surface. Check the outfit fit, rest pose, and scale.");
 
             var graph = Graph.Build(outfit, all, node, count);
+            if (SolverTuning.TearGuard > 0)
+            {
+                // Judged on the targets as matched, before any is lowered, so the order of vertices does not matter.
+                var guarded = (float[])confidence.Clone();
+                for (int n = 0; n < count; n++)
+                {
+                    if (!found[n]) continue;
+                    float worst = 0;
+                    for (int k = graph.Start[n]; k < graph.Start[n + 1]; k++)
+                    {
+                        int j = graph.Neighbor[k];
+                        if (!found[j]) continue;
+                        float rest = (points[j] - points[n]).magnitude;
+                        if (rest < mm * .05f) continue;
+                        float moved = (points[j] + target[j] - points[n] - target[n]).magnitude;
+                        worst = Mathf.Max(worst, Mathf.Abs(moved / rest - 1));
+                    }
+                    float excess = worst / SolverTuning.TearGuard;
+                    if (excess > 1) guarded[n] = confidence[n] / (excess * excess);
+                }
+                confidence = guarded;
+            }
             float lambda = SolverTuning.Smoothing * mm * SolverTuning.Smoothing * mm;
             var diag = new float[count];
             var rhs = new Vector3[count];

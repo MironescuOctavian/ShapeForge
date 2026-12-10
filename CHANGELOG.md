@@ -10,6 +10,11 @@
   and runs about four times faster. Saved windows switch to Wrap once.
 - **Wrap Smooth and Wrap Stiff.** Wrap with an extra smoothing pass over 20 mm or 40 mm of the garment, so hems,
   bands, belts and harnesses keep their shape where the skin under them slides unevenly, as under a shrinking bust.
+- **Fabric no longer tears tight edges.** Where neighboring cloth points would be sent far apart, as across the crease
+  under the bust, Fabric fills them in from the cloth around them. The Midnight Dominion leotard's underbust edge
+  stays straight instead of breaking into steps (99th-percentile edge stretch 1.56 to 0.22), and accuracy against
+  creator shapes is unchanged on average (59.6% to 59.5%): loose tops gain slightly, the jacket and shirt lose a few
+  points. Tight edges now sit lower under the bust than with Wrap.
 - **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
   The menu lists the Wrap methods from closest to the skin to stiffest, then Fabric for loose clothing. Each method
   is described in plain terms with outfit examples. Advanced sets the default for pieces that do not choose their

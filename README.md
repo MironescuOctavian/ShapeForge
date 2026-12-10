@@ -71,7 +71,7 @@ Each outfit piece has its own method menu in the piece list, grouped by use, wit
 | **Wrap** | Most clothes. The clothing hugs the body the way the outfit creator's own shape keys do. Recommended and the default. |
 | **Wrap Smooth** | Bra bands, the strip between the cups, necklines and straps that look wavy or bent with plain Wrap. |
 | **Wrap Stiff** | Belts, harnesses, chokers, O-rings, buckles and other hard parts that should not bend. |
-| **Fabric** | Loose hoodies, jackets and tops that should hang instead of sticking to the body. Not for tight pieces: their edges can tear under the bust. |
+| **Fabric** | Loose hoodies, jackets and tops that should hang instead of sticking to the body. On tight pieces, edges under the bust stay lower than with Wrap. |
 
 Pieces start on the method that suits them. Belts, straps, chokers, chains and rings start on **Wrap Stiff**, recognised by name or by shape: thin bands and small solid parts. Bras and bikinis start on **Wrap Smooth**, recognised by name. These picks show in italics, with the reason on hover, and choosing another method overrides them. Other pieces use the default method set under **Advanced**.
 
