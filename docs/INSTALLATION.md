@@ -6,7 +6,7 @@
 2. Open Assets → Import Package → Custom Package and select the file.
 3. Import the ShapeForge tool folder. For an existing installation, move the old tool folder to Assets/ShapeForge in Unity before importing. This preserves folder and script GUIDs and avoids duplicate scripts. Back up any generated meshes first.
 4. Open Tools → ShapeForge → Blendshape Generator.
-5. Select the avatar body, outfit and source shape, then click Edit to review the fit or Generate to save it.
+5. Select the avatar body, outfit and source shape, then click Edit Fit to review the fit or Generate to save it.
 
 ## Build the package
 

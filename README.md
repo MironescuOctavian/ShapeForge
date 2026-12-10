@@ -40,7 +40,7 @@ To build the package from source, see the [installation and release guide](docs/
 
 1. Select the **Body Mesh**, the **Outfit** and the **Source Shape**. The outfit can be a single garment or the parent of several.
 2. Check the garments to include.
-3. Click **Edit** to review the fit at weights **0**, **50** and **100**. This step is optional.
+3. Click **Edit Fit** to review the fit at weights **0**, **50** and **100**. This step is optional.
 4. Click **Generate**.
 
 <details>

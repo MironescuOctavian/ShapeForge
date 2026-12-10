@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace ShapeForge
@@ -40,6 +41,35 @@ namespace ShapeForge
         // A separator goes before the first method of each group.
         internal static bool StartsGroup(TransferMethod method) =>
             method == TransferMethod.Fabric || method == TransferMethod.Barycentric;
+
+        // Words in piece names that say what a piece is, in English and Japanese. Belts and other hard parts keep
+        // their shape; bras, bands and straps keep straight edges.
+        private static readonly string[] StiffWords = { "belt", "harness", "choker", "collar", "ring", "oring", "buckle", "chain", "cuff" };
+        private static readonly string[] SmoothWords = { "bra", "bralette", "bikini", "bandeau", "band", "strap" };
+        private static readonly System.Text.RegularExpressions.Regex StiffJapanese =
+            new("ベルト|ハーネス|チョーカー|首輪|リング|バックル|チェーン");
+        // ブラ but not ブラウス (blouse).
+        private static readonly System.Text.RegularExpressions.Regex SmoothJapanese = new("ブラ(?!ウ)|ビキニ|ストラップ");
+        private static readonly System.Text.RegularExpressions.Regex WordPattern = new("[A-Z]?[a-z]+|[A-Z]+(?![a-z])");
+
+        // The method a piece's name suggests, or null when the name does not say. Whole words only, so "Earring"
+        // and "String" do not count as rings.
+        internal static TransferMethod? Suggest(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var words = new List<string>();
+            foreach (System.Text.RegularExpressions.Match match in WordPattern.Matches(name))
+            {
+                var word = match.Value.ToLowerInvariant();
+                words.Add(word);
+                if (word.Length > 3 && word.EndsWith("s")) words.Add(word.Substring(0, word.Length - 1));
+            }
+            if (StiffJapanese.IsMatch(name) || words.Any(w => Array.IndexOf(StiffWords, w) >= 0))
+                return TransferMethod.WrapStiff;
+            if (SmoothJapanese.IsMatch(name) || words.Any(w => Array.IndexOf(SmoothWords, w) >= 0))
+                return TransferMethod.WrapSmooth;
+            return null;
+        }
 
         internal static bool IsWrap(TransferMethod method) =>
             method == TransferMethod.Wrap || method == TransferMethod.WrapSmooth || method == TransferMethod.WrapStiff;

@@ -12,8 +12,18 @@
   bands, belts and harnesses keep their shape where the skin under them slides unevenly, as under a shrinking bust.
 - **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
   The menu groups the methods by use: the Wrap methods from closest to the skin to stiffest, then loose and gap-spanning
-  cloth, then the older methods in a submenu. Each method is described in plain terms with outfit examples. Advanced sets the default for pieces that do not choose their own,
-  and pieces that follow it show their method in italics.
+  cloth, then the older methods in a submenu. Each method is described in plain terms with outfit examples. Advanced
+  sets the default for pieces that do not choose their own, and pieces that follow it show their method in italics.
+
+### Window
+- **Suggest Methods.** Picks Wrap Stiff for belts, harnesses, chokers and rings and Wrap Smooth for bras, bikinis,
+  bands and straps from the piece names, in English and Japanese. Other pieces keep their method.
+- **Piece list.** The list grows with the window instead of scrolling after six rows. Pieces the shape does not reach
+  are folded into a "Not affected by this shape" group. Each piece shows Ready, Generated, Check fit or Failed instead
+  of "Compatible", with details on hover.
+- **Edit Fit.** The Edit button is now Edit Fit, and its hint says what it opens.
+- **Fixes.** The hint box no longer shows hints from other Unity windows, and an empty message bar no longer appears
+  after scripts reload.
 - **Drape solver.** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
   the body follows it, cloth spanning gaps is filled in from its neighbors, and the garment is solved as one smooth
   surface that stays outside the shaped body. Available in each piece's method menu.

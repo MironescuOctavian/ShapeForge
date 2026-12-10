@@ -9,7 +9,7 @@ namespace ShapeForge
     internal sealed class GeneratorWindow : EditorWindow
     {
         private const string Description =
-            "Choose an outfit and a body shape. Click Edit to inspect the checked pieces in Scene View, or Generate to save the fit. Hover over a control for help.";
+            "Pick the body, the outfit and the body shape to copy. Edit Fit shows the result in the Scene view so you can fix spots before saving; Generate saves it right away. Hover over anything for help.";
 
         private const string OutfitSessionKey = "Octa.OutfitBlendshapeGenerator.Outfit";
         [SerializeField] private TransferMethod transferMethod = TransferMethod.Wrap;
@@ -36,6 +36,11 @@ namespace ShapeForge
         private Transform avatarRoot;
         private SkinnedMeshRenderer detectedBody;
         private Vector2 pieceScroll;
+        private float listHeight = 120;
+        private bool showUnaffected;
+        private string hoverHint;
+        // What the last batch did ("Generated", "Restored", "Synced"), shown on each piece it changed.
+        private string resultLabel;
         private bool refreshSelection = true;
         private bool showAdvanced;
         private bool changingPlayMode;
@@ -43,6 +48,7 @@ namespace ShapeForge
         private GUIStyle heading;
         private GUIStyle checkmark;
         private GUIStyle cross;
+        private GUIStyle caution;
         private GUIStyle footer;
         private GUIStyle hintStyle;
         private string summary;
@@ -208,6 +214,8 @@ namespace ShapeForge
         private void OnGUI()
         {
             var input = Event.current;
+            // GUI.tooltip is shared by all editor windows. Clear it so the hint box only shows this window's hints.
+            GUI.tooltip = null;
             if (input.type == EventType.MouseMove)
                 Repaint();
             if (input.type == EventType.KeyDown && input.shift && input.keyCode == KeyCode.Space)
@@ -234,6 +242,10 @@ namespace ShapeForge
             cross = new GUIStyle(checkmark)
             {
                 normal = { textColor = EditorGUIUtility.isProSkin ? new Color(1f, 0.52f, 0.52f) : new Color(0.65f, 0.12f, 0.12f) }
+            };
+            caution = new GUIStyle(checkmark)
+            {
+                normal = { textColor = EditorGUIUtility.isProSkin ? new Color(0.98f, 0.78f, 0.36f) : new Color(0.55f, 0.36f, 0.02f) }
             };
 
             using (new EditorGUILayout.VerticalScope(frame, GUILayout.ExpandHeight(true)))
@@ -265,9 +277,18 @@ namespace ShapeForge
                 else
                     DrawEditor();
 
+                if (input.type == EventType.Repaint)
+                {
+                    var hovered = mouseOverWindow == this && !string.IsNullOrEmpty(GUI.tooltip) ? GUI.tooltip : null;
+                    if (hovered != hoverHint)
+                    {
+                        hoverHint = hovered;
+                        Repaint();
+                    }
+                }
                 EditorGUILayout.Space(4);
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-                    EditorGUILayout.LabelField(string.IsNullOrEmpty(GUI.tooltip) ? Description : GUI.tooltip, hintStyle);
+                    GUILayout.Label(hoverHint ?? Description, hintStyle);
             }
         }
 
@@ -358,6 +379,14 @@ namespace ShapeForge
             {
                 GUILayout.Label(new GUIContent("Outfit pieces", "Generate the shape only for clothing near the selected body shape."), EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
+                using (new EditorGUI.DisabledScope(!pieces.Any(p => p.CanGenerate) || editSession?.Active == true))
+                {
+                    var suggest = new GUIContent("Suggest Methods",
+                        "Pick Wrap Stiff for belts, harnesses, chokers and rings, and Wrap Smooth for bras, bikinis, bands and straps, from the piece names. You can change any choice afterwards.");
+                    if (GUILayout.Button(suggest, EditorStyles.miniButton, GUILayout.Width(EditorStyles.miniButton.CalcSize(suggest).x + 8)))
+                        SuggestMethods();
+                    GUILayout.Space(6);
+                }
                 using (new EditorGUI.DisabledScope(!pieces.Any(p => p.CanGenerate)))
                 {
                     if (GUILayout.Button(new GUIContent("All", "Check every piece that can receive this shape."), EditorStyles.miniButton, GUILayout.Width(42)))
@@ -372,16 +401,41 @@ namespace ShapeForge
             }
 
             EditorGUILayout.Space(4);
+            // The list grows with the window up to the height of its rows. Pieces the shape does not reach are folded
+            // away at the end.
             var rowStyle = EditorStyles.helpBox;
-            int visibleRows = Mathf.Min(6, pieces.Length);
-            float rowSpacing = Mathf.Max(rowStyle.margin.top, rowStyle.margin.bottom);
-            float listHeight = visibleRows * (EditorGUIUtility.singleLineHeight + rowStyle.padding.vertical)
-                + (visibleRows - 1) * rowSpacing + rowStyle.margin.vertical;
-            using (var scroll = new EditorGUILayout.ScrollViewScope(pieceScroll, GUILayout.Height(listHeight)))
+            float rowHeight = EditorGUIUtility.singleLineHeight + rowStyle.padding.vertical +
+                Mathf.Max(rowStyle.margin.top, rowStyle.margin.bottom);
+            float minHeight = Mathf.Min(3, pieces.Length) * rowHeight + rowStyle.margin.vertical;
+            var unaffected = pieces.Where(p => p.OutsideRegion).ToArray();
+            using (var scroll = new EditorGUILayout.ScrollViewScope(pieceScroll, GUILayout.MinHeight(minHeight),
+                GUILayout.MaxHeight(Mathf.Max(minHeight, listHeight)), GUILayout.ExpandHeight(true)))
             {
                 pieceScroll = scroll.scrollPosition;
-                foreach (var piece in pieces)
-                    DrawPiece(piece, sourceShape);
+                using (new EditorGUILayout.VerticalScope())
+                {
+                    foreach (var piece in pieces.Where(p => !p.OutsideRegion))
+                        DrawPiece(piece, sourceShape);
+                    if (unaffected.Length > 0)
+                    {
+                        EditorGUILayout.Space(2);
+                        showUnaffected = EditorGUILayout.Foldout(showUnaffected, new GUIContent(
+                            $"Not affected by this shape ({unaffected.Length})",
+                            $"These pieces are away from the part of the body {sourceShapeName} moves, so they need no shape."), true);
+                        if (showUnaffected)
+                            foreach (var piece in unaffected)
+                                DrawPiece(piece, sourceShape);
+                    }
+                }
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float content = GUILayoutUtility.GetLastRect().height + 4;
+                    if (Mathf.Abs(content - listHeight) > 1)
+                    {
+                        listHeight = content;
+                        Repaint();
+                    }
+                }
             }
 
             EditorGUILayout.Space(4);
@@ -394,7 +448,8 @@ namespace ShapeForge
                 {
                     float actionWidth = Mathf.Max(90f, (position.width - 36f) * .32f);
 
-                    if (!editing && GUILayout.Button(new GUIContent("Edit", "Go to Edit Settings in ShapeForge."), GUILayout.Height(34), GUILayout.Width(actionWidth)))
+                    if (!editing && GUILayout.Button(new GUIContent("Edit Fit",
+                        "Show the shape on the checked pieces in the Scene view, where you can fix spots by hand before saving."), GUILayout.Height(34), GUILayout.Width(actionWidth)))
                     {
                         StartEdit(body, selected.Select(p => p.Renderer).ToArray(), sourceShapeName, transferMethod,
                             pieces.Where(p => p.HasShape).Select(p => p.Renderer).ToArray(), PieceMethods());
@@ -445,7 +500,8 @@ namespace ShapeForge
                 }
             }
 
-            if (summary != null)
+            // A domain reload can turn a missing summary into an empty string.
+            if (!string.IsNullOrEmpty(summary))
                 EditorGUILayout.HelpBox(summary, summaryType);
         }
 
@@ -559,6 +615,7 @@ namespace ShapeForge
         private void DrawPiece(Piece piece, bool sourceShape)
         {
             bool hasResult = results.TryGetValue(piece.Renderer, out var result);
+            bool checkFit = hasResult && NeedsCheck(result);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 using (new EditorGUILayout.HorizontalScope(GUILayout.Height(EditorGUIUtility.singleLineHeight)))
@@ -566,13 +623,13 @@ namespace ShapeForge
                     if (piece.HasShape)
                         GUILayout.Label("✓", checkmark, GUILayout.Width(18));
                     else if (piece.OutsideRegion)
-                        GUILayout.Label(new GUIContent("✕", "No overlap with the selected blendshape."), cross, GUILayout.Width(18));
+                        GUILayout.Label(new GUIContent("–", "This piece needs no shape."), EditorStyles.centeredGreyMiniLabel, GUILayout.Width(18));
                     else
                     {
                         bool included = piece.CanGenerate && !uncheckedPieces.Contains(piece.Renderer);
                         using (new EditorGUI.DisabledScope(!piece.CanGenerate))
                         {
-                            if (EditorGUILayout.Toggle(new GUIContent("", "Include this piece when you click Edit or Generate."), included, GUILayout.Width(18)) != included)
+                            if (EditorGUILayout.Toggle(new GUIContent("", "Include this piece when you click Edit Fit or Generate."), included, GUILayout.Width(18)) != included)
                             {
                                 if (included)
                                     uncheckedPieces.Add(piece.Renderer);
@@ -588,28 +645,57 @@ namespace ShapeForge
                     if (piece.CanGenerate)
                         DrawPieceMethod(piece.Renderer);
 
+                    if (hasResult)
+                    {
+                        var label = result.Failed ? "Failed" : checkFit ? "Check fit" : resultLabel ?? "Done";
+                        GUILayout.Label(new GUIContent((result.Failed || checkFit ? "⚠ " : "✓ ") + label, result.Message),
+                            result.Failed ? cross : checkFit ? caution : checkmark);
+                    }
                     if (piece.CanRestore)
                     {
                         if (GUILayout.Button(new GUIContent("Restore", "Remove only the chosen generated shape from this piece."), GUILayout.Width(72)))
                             Run("Restore Piece", "Restored", new[] { piece }, RestorePiece);
                     }
-                    else if (piece.OutsideRegion)
-                        GUILayout.Label(new GUIContent("Outside shape area",
-                            $"This piece does not overlap the area moved by {sourceShapeName}."), EditorStyles.miniLabel);
-                    else if (piece.HasShape)
-                        GUILayout.Label("Shape already present", EditorStyles.miniLabel);
-                    else if (piece.Compatible)
-                        GUILayout.Label(new GUIContent("Compatible",
-                            $"This piece overlaps the area moved by {sourceShapeName}. Check the generated fit in Preview."), checkmark);
+                    else if (!hasResult)
+                    {
+                        if (piece.HasShape)
+                            GUILayout.Label(new GUIContent("Has shape", $"This piece already has {sourceShapeName}."), EditorStyles.miniLabel);
+                        else if (piece.CanGenerate)
+                            GUILayout.Label(new GUIContent("Ready",
+                                $"This piece sits where {sourceShapeName} moves the body. Check it and click Generate or Edit Fit."),
+                                EditorStyles.miniLabel);
+                    }
                 }
 
                 if (piece.Info && !piece.Info.original)
                     EditorGUILayout.LabelField("Original mesh is missing.", footer);
-                else if (hasResult)
-                    EditorGUILayout.HelpBox(result.Message, result.Failed ? MessageType.Warning : MessageType.None);
+                else if (hasResult && (result.Failed || checkFit))
+                    EditorGUILayout.HelpBox(result.Message, MessageType.Warning);
                 else if (sourceShape && piece.GenerationError != null)
                     EditorGUILayout.LabelField(piece.GenerationError, footer);
             }
+        }
+
+        // Generated pieces whose fit report points at something to look at.
+        private static bool NeedsCheck(GeneratorAssets.PieceResult result) =>
+            result.Message != null && (result.Message.Contains("pass limit") || result.Message.Contains("no usable base normals"));
+
+        // Sets a method on each piece whose name says what it is. Pieces with other names keep their method.
+        private void SuggestMethods()
+        {
+            var suggested = new List<string>();
+            foreach (var piece in pieces.Where(p => p.CanGenerate))
+            {
+                var method = TransferMethods.Suggest(piece.Renderer.name);
+                if (method == null) continue;
+                SetPieceMethod(piece.Renderer, method.Value);
+                suggested.Add($"{TransferMethods.Label(method.Value)} for {piece.Renderer.name}");
+            }
+            summary = suggested.Count > 0
+                ? "Suggested " + string.Join(", ", suggested) + ". Other pieces keep their method. Change any piece in its menu."
+                : "No piece names matched. Belts, harnesses, chokers and rings get Wrap Stiff; bras, bikinis, bands and straps get Wrap Smooth.";
+            summaryType = MessageType.Info;
+            Repaint();
         }
 
         private TransferMethod MethodFor(SkinnedMeshRenderer renderer)
@@ -710,6 +796,7 @@ namespace ShapeForge
         {
             var batchResults = GeneratorAssets.ApplyToPieces(undoName, batch.Select(p => p.Renderer).ToArray(), apply);
             results.Clear();
+            resultLabel = completed;
             int failed = 0;
             foreach (var result in batchResults)
             {
