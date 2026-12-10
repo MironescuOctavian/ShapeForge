@@ -22,9 +22,11 @@ namespace ShapeForge
             };
             Vector3[] motion;
             int matched;
-            if (body.Method == TransferMethod.Wrap)
+            if (TransferMethods.IsWrap(body.Method))
             {
-                motion = WrapSolver.Solve(input, null, out var wrap);
+                var settings = body.Method == TransferMethod.WrapStiff ? WrapSettings.Stiff :
+                    body.Method == TransferMethod.WrapSmooth ? WrapSettings.Smooth : WrapSettings.Default;
+                motion = WrapSolver.Solve(input, settings, out var wrap);
                 matched = wrap.Moved;
                 warning = wrap.Summary;
             }

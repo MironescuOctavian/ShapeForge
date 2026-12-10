@@ -260,7 +260,7 @@ namespace ShapeForge
             }
             if (body.Method == TransferMethod.Fabric)
                 return FitField(body, outfit, vertices, outfitToBody, out warning, allowStationary, weld);
-            if (body.Method == TransferMethod.Drape || body.Method == TransferMethod.Wrap)
+            if (body.Method == TransferMethod.Drape || TransferMethods.IsWrap(body.Method))
                 return FitDrape(body, outfit, vertices, outfitToBody, out warning, allowStationary, weld);
 
             var source = body.Positions;

@@ -64,7 +64,18 @@ The Wrap solver moves each garment with a smooth motion field around the body in
 - **Coherent motion.** Because the field is smooth in space, cloth across a crease cannot fold into a flap, and layers, seams and small parts lying together move together.
 - **Contact.** Cloth that would end up inside the shaped body is pushed out to its surface, and the push is smoothed into the cloth around it.
 
-The **Fabric** and **Drape** solvers and the classic **Barycentric**, **Weighted** and **RBF** (radial basis function) transfers remain available under **Advanced** for comparison.
+Each outfit piece has its own method menu in the piece list, with a description on hover:
+
+| Method | Use it for |
+|---|---|
+| **Wrap** | Most fabric. Follows the skin closely, as clothing creators do. The default. |
+| **Wrap Smooth** | Hems, edges and thin straps that should stay straight where the skin slides, such as under the bust. |
+| **Wrap Stiff** | Belts, harnesses, chokers, rings and other parts that keep their own shape. |
+| **Fabric** | Loose cloth that should hang instead of rising with the body. |
+| **Drape** | Cloth stretched across gaps, such as fabric between the breasts. |
+| **Barycentric**, **Weighted**, **RBF** | The classic per-vertex transfers, for comparison. |
+
+**Advanced** sets the default method for pieces that do not choose their own.
 
 ## Compatibility
 

@@ -212,12 +212,12 @@ namespace ShapeForge
 
         internal void Start(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape,
             TransferMethod method = TransferMethod.Wrap, BodyReference mode = BodyReference.Neutral,
-            SkinnedMeshRenderer[] existing = null)
+            SkinnedMeshRenderer[] existing = null, IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
         {
             settingsScroll = Vector2.zero;
             try
             {
-                Build(body, outfits, shape, method, mode);
+                Build(body, outfits, shape, method, mode, pieceMethods);
                 if (Active) TrackCompanions(existing);
                 SelectTool(Tool.Inspect);
                 if (!Application.isBatchMode && Active)
@@ -245,7 +245,8 @@ namespace ShapeForge
                 EditorUtility.DisplayProgressBar("ShapeForge · Preparing Edit", message, progress);
         }
 
-        private void Build(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape, TransferMethod method, BodyReference mode)
+        private void Build(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape, TransferMethod method, BodyReference mode,
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods)
         {
             Release();
             error = null;
@@ -266,7 +267,7 @@ namespace ShapeForge
                     for (int i = 0; i < body.sharedMesh.blendShapeCount; i++) pieces[0].Renderer.SetBlendShapeWeight(i, 0);
                 ShowPreparation("Calculating the cloth fit…", .2f);
                 using (FitSample.Auto())
-                    previewFit = new LayerFit(body, outfits, targetShape, method, mode);
+                    previewFit = new LayerFit(body, outfits, targetShape, method, mode, pieceMethods);
                 frameWeights = previewFit.Weights;
                 for (int i = 0; i < outfits.Length; i++)
                 {

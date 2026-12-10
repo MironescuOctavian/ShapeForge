@@ -8,9 +8,13 @@
   averaged over nearby garment vertices and cloth inside the shaped body is pushed out. Against creator-sculpted
   shapes on six Milltina outfits it matched the authored motion far more closely than Drape, without lumps or flaps,
   and runs about four times faster. Saved windows switch to Wrap once.
+- **Wrap Smooth and Wrap Stiff.** Wrap with an extra smoothing pass over 20 mm or 40 mm of the garment, so hems,
+  bands, belts and harnesses keep their shape where the skin under them slides unevenly, as under a shrinking bust.
+- **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
+  Advanced sets the default for pieces that do not choose their own.
 - **Drape solver.** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
   the body follows it, cloth spanning gaps is filled in from its neighbors, and the garment is solved as one smooth
-  surface that stays outside the shaped body. Available under Advanced > Transfer Method.
+  surface that stays outside the shaped body. Available in each piece's method menu.
 
 ## 0.9.0
 

@@ -43,7 +43,9 @@ namespace ShapeForge
             return protectedMotion;
         }
 
-        internal LayerFit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method = TransferMethod.Wrap, BodyReference mode = BodyReference.Neutral)
+        // pieceMethods overrides the method for individual pieces.
+        internal LayerFit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method = TransferMethod.Wrap, BodyReference mode = BodyReference.Neutral,
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
         {
             this.shape = shape;
             Reverse = mode == BodyReference.OtherActiveShapesAndTargetAt100;
@@ -52,7 +54,7 @@ namespace ShapeForge
             LayerFrame prior = null;
             foreach (float weight in weights)
             {
-                var frame = new LayerFrame(body, renderers, shape, method, weight, weights.Count > 1, reference, Reverse, prior, welds);
+                var frame = new LayerFrame(body, renderers, shape, method, weight, weights.Count > 1, reference, Reverse, prior, welds, pieceMethods);
                 frames.Add((weight, frame));
                 prior = frame;
             }
@@ -155,12 +157,21 @@ namespace ShapeForge
         private readonly Vector3[] bodyMotion;
         private readonly float bodyPeak;
 
-        internal LayerFrame(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method, float weight, bool allowStationary, Vector3[] reference, bool reverse, LayerFrame prior, Dictionary<SkinnedMeshRenderer, int[]> welds)
+        internal LayerFrame(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method, float weight, bool allowStationary, Vector3[] reference, bool reverse, LayerFrame prior, Dictionary<SkinnedMeshRenderer, int[]> welds,
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
         {
-            var source = new ShapeTransfer.FitSource(body.sharedMesh, shape, method, weight, reference, reverse)
+            // One body source per method in use. They share the body motion.
+            var sources = new Dictionary<TransferMethod, ShapeTransfer.FitSource>();
+            ShapeTransfer.FitSource SourceFor(TransferMethod m)
             {
-                Up = body.transform.InverseTransformDirection(Vector3.up).normalized
-            };
+                if (!sources.TryGetValue(m, out var s))
+                    sources[m] = s = new ShapeTransfer.FitSource(body.sharedMesh, shape, m, weight, reference, reverse)
+                    {
+                        Up = body.transform.InverseTransformDirection(Vector3.up).normalized
+                    };
+                return s;
+            }
+            var source = SourceFor(method);
             bodyMotion = source.Deltas;
             bodyPeak = source.Peak;
             radius = Mathf.Max(bodyPeak, prior?.bodyPeak ?? 0) * .20f;
@@ -175,7 +186,8 @@ namespace ShapeForge
                     p.Local = p.Source.vertices;
                     if (!welds.TryGetValue(renderer, out p.Weld))
                         welds[renderer] = p.Weld = ShapeTransfer.SeamPartners(p.Source, p.Local);
-                    p.Result = ShapeTransfer.Fit(source, p.Source, p.Local, p.ToBody, out p.Message, allowStationary, p.Weld);
+                    var pieceMethod = pieceMethods != null && pieceMethods.TryGetValue(renderer, out var chosen) ? chosen : method;
+                    p.Result = ShapeTransfer.Fit(SourceFor(pieceMethod), p.Source, p.Local, p.ToBody, out p.Message, allowStationary, p.Weld);
                     p.Clearance = new Vector3[p.Result.Length];
                     if (prior != null && prior.pieces.TryGetValue(renderer, out var earlier) && earlier.Error == null)
                         p.Previous = Array.ConvertAll(earlier.Result, p.ToBody.MultiplyVector);

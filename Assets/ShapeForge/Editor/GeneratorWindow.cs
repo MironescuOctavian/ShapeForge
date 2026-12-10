@@ -13,6 +13,10 @@ namespace ShapeForge
 
         private const string OutfitSessionKey = "Octa.OutfitBlendshapeGenerator.Outfit";
         [SerializeField] private TransferMethod transferMethod = TransferMethod.Wrap;
+        // Pieces that use a method other than the default, with their methods.
+        [SerializeField] private List<SkinnedMeshRenderer> methodPieces = new();
+        [SerializeField] private List<TransferMethod> methodChoices = new();
+        private static GUIContent[] methodLabels;
         // 1: Fabric became the default transfer. Windows saved earlier switch to it once.
         [SerializeField] private int settingsVersion;
         [SerializeField] private bool reviewHiddenShapes;
@@ -195,10 +199,10 @@ namespace ShapeForge
         }
 
         internal void StartEdit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape, TransferMethod method,
-            SkinnedMeshRenderer[] existing = null)
+            SkinnedMeshRenderer[] existing = null, IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
         {
             editSession ??= new FitPreview(this);
-            if (!editSession.Active) editSession.Start(body, outfits, shape, method, existing: existing);
+            if (!editSession.Active) editSession.Start(body, outfits, shape, method, existing: existing, pieceMethods: pieceMethods);
             ShowEditSettings();
         }
 
@@ -309,14 +313,18 @@ namespace ShapeForge
             bool validBody = sceneBody && (!sceneOutfit || (body.gameObject.scene == outfitRoot.scene &&
                 GeneratorAssets.AvatarRoot(body) == avatarRoot));
             DrawSourceShapes(body ? body.sharedMesh : null);
-            showAdvanced = EditorGUILayout.Foldout(showAdvanced, "Advanced · " + transferMethod, true);
+            showAdvanced = EditorGUILayout.Foldout(showAdvanced, "Advanced · " + TransferMethods.Label(transferMethod), true);
             if (showAdvanced)
             {
-                var nextMethod = (TransferMethod)EditorGUILayout.EnumPopup(new GUIContent("Transfer Method",
-                    "Wrap is the default. It moves the garment with a smooth motion field around the body: tight cloth follows the skin closely, loose cloth follows the overall shape, and layers and small parts move together. Fabric lets loose cloth hang. Drape follows the body and fills in cloth that spans gaps. Barycentric, Weighted and RBF are the classic per-vertex transfers. Compare in Edit."), transferMethod);
-                if (nextMethod != transferMethod)
+                methodLabels ??= Array.ConvertAll(TransferMethods.Listed, m => new GUIContent(TransferMethods.Label(m)));
+                int current = Array.IndexOf(TransferMethods.Listed, transferMethod);
+                int next = EditorGUILayout.Popup(new GUIContent("Default Method",
+                    "How pieces follow the body unless they choose their own method in the piece list. " +
+                    TransferMethods.Description(transferMethod)), current, methodLabels);
+                EditorGUILayout.LabelField(TransferMethods.Description(transferMethod), footer);
+                if (next >= 0 && TransferMethods.Listed[next] != transferMethod)
                 {
-                    transferMethod = nextMethod;
+                    transferMethod = TransferMethods.Listed[next];
                     results.Clear();
                     summary = null;
                     InvalidateSelection();
@@ -399,7 +407,7 @@ namespace ShapeForge
                     if (!editing && GUILayout.Button(new GUIContent("Edit", "Go to Edit Settings in ShapeForge."), GUILayout.Height(34), GUILayout.Width(actionWidth)))
                     {
                         StartEdit(body, selected.Select(p => p.Renderer).ToArray(), sourceShapeName, transferMethod,
-                            pieces.Where(p => p.HasShape).Select(p => p.Renderer).ToArray());
+                            pieces.Where(p => p.HasShape).Select(p => p.Renderer).ToArray(), PieceMethods());
                         GUIUtility.ExitGUI();
                     }
                     bool generate;
@@ -411,7 +419,8 @@ namespace ShapeForge
                         LayerFit fit;
                         try
                         {
-                            fit = new LayerFit(body, selected.Select(p => p.Renderer).ToArray(), sourceShapeName, transferMethod);
+                            fit = new LayerFit(body, selected.Select(p => p.Renderer).ToArray(), sourceShapeName, transferMethod,
+                                pieceMethods: PieceMethods());
                         }
                         catch (InvalidOperationException exception)
                         {
@@ -586,6 +595,8 @@ namespace ShapeForge
                     var tooltip = hasResult ? result.Message : piece.GenerationError;
                     GUILayout.Label(new GUIContent(piece.Renderer.name, tooltip), EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
+                    if (piece.CanGenerate)
+                        DrawPieceMethod(piece.Renderer);
 
                     if (piece.CanRestore)
                     {
@@ -608,6 +619,50 @@ namespace ShapeForge
                     EditorGUILayout.HelpBox(result.Message, result.Failed ? MessageType.Warning : MessageType.None);
                 else if (sourceShape && piece.GenerationError != null)
                     EditorGUILayout.LabelField(piece.GenerationError, footer);
+            }
+        }
+
+        private TransferMethod MethodFor(SkinnedMeshRenderer renderer)
+        {
+            int index = methodPieces.IndexOf(renderer);
+            return index >= 0 ? methodChoices[index] : transferMethod;
+        }
+
+        private Dictionary<SkinnedMeshRenderer, TransferMethod> PieceMethods()
+        {
+            var chosen = new Dictionary<SkinnedMeshRenderer, TransferMethod>();
+            for (int i = 0; i < methodPieces.Count && i < methodChoices.Count; i++)
+                if (methodPieces[i])
+                    chosen[methodPieces[i]] = methodChoices[i];
+            return chosen;
+        }
+
+        // The method popup on a piece row. Choosing the default method returns the piece to following the default.
+        private void DrawPieceMethod(SkinnedMeshRenderer renderer)
+        {
+            methodLabels ??= Array.ConvertAll(TransferMethods.Listed, m => new GUIContent(TransferMethods.Label(m)));
+            var method = MethodFor(renderer);
+            bool own = methodPieces.Contains(renderer);
+            var rect = GUILayoutUtility.GetRect(96, EditorGUIUtility.singleLineHeight, EditorStyles.popup, GUILayout.Width(96));
+            GUI.Label(rect, new GUIContent("", (own ? "" : "Uses the default method. ") + TransferMethods.Description(method)));
+            using (new EditorGUI.DisabledScope(editSession?.Active == true))
+            {
+                int next = EditorGUI.Popup(rect, Array.IndexOf(TransferMethods.Listed, method), methodLabels);
+                if (next < 0 || TransferMethods.Listed[next] == method)
+                    return;
+                int index = methodPieces.IndexOf(renderer);
+                if (index >= 0)
+                {
+                    methodPieces.RemoveAt(index);
+                    methodChoices.RemoveAt(index);
+                }
+                if (TransferMethods.Listed[next] != transferMethod)
+                {
+                    methodPieces.Add(renderer);
+                    methodChoices.Add(TransferMethods.Listed[next]);
+                }
+                results.Remove(renderer);
+                summary = null;
             }
         }
 

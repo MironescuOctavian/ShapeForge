@@ -4,9 +4,50 @@ using UnityEngine;
 
 namespace ShapeForge
 {
-    // Fabric is the field solver in ShapeTransfer.Field.cs. Drape and Wrap are solvers in the ShapeForge package.
-    // The others are the classic per-vertex transfers. New methods go at the end so saved windows keep their choice.
-    internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap }
+    // Fabric is the field solver in ShapeTransfer.Field.cs. Drape and the Wrap methods are solvers in the ShapeForge
+    // package. The others are the classic per-vertex transfers. New methods go at the end so saved choices keep theirs.
+    internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap, WrapSmooth, WrapStiff }
+
+    // Names and descriptions shown in the window, in the order the menus list them.
+    internal static class TransferMethods
+    {
+        internal static readonly TransferMethod[] Listed =
+        {
+            TransferMethod.Wrap, TransferMethod.WrapSmooth, TransferMethod.WrapStiff, TransferMethod.Fabric,
+            TransferMethod.Drape, TransferMethod.Barycentric, TransferMethod.Weighted, TransferMethod.RBF,
+        };
+
+        internal static bool IsWrap(TransferMethod method) =>
+            method == TransferMethod.Wrap || method == TransferMethod.WrapSmooth || method == TransferMethod.WrapStiff;
+
+        internal static string Label(TransferMethod method) => method switch
+        {
+            TransferMethod.WrapSmooth => "Wrap Smooth",
+            TransferMethod.WrapStiff => "Wrap Stiff",
+            _ => method.ToString(),
+        };
+
+        internal static string Description(TransferMethod method) => method switch
+        {
+            TransferMethod.Wrap =>
+                "Wrap follows the skin closely, as clothing creators do. Best for most fabric: tops, bodysuits, dresses and sleeves.",
+            TransferMethod.WrapSmooth =>
+                "Wrap Smooth follows the body but evens out sharp bends, so hems, edges and thin straps stay clean where the skin slides, such as under the bust. It sits a little less close to the skin.",
+            TransferMethod.WrapStiff =>
+                "Wrap Stiff keeps the piece's own shape and moves it with the body as a whole. For belts, harnesses, chokers, rings and other rigid parts.",
+            TransferMethod.Fabric =>
+                "Fabric lets loose cloth hang instead of rising with the body. For loose shirts, hoodies and skirts.",
+            TransferMethod.Drape =>
+                "Drape follows the body and fills in cloth that spans gaps, such as fabric stretched between the breasts.",
+            TransferMethod.Barycentric =>
+                "Barycentric copies the motion of the closest point on the skin. Simple and fast, but can crease.",
+            TransferMethod.Weighted =>
+                "Weighted averages the motion of the nearby skin. A classic transfer, smoother than Barycentric.",
+            TransferMethod.RBF =>
+                "RBF interpolates the skin's motion smoothly. A classic transfer that can overshoot on large shapes.",
+            _ => "",
+        };
+    }
 
     // Estimate motion on the contacted body patch. The downstream fit and clearance
     // solve are shared so method comparisons only change the starting displacement.

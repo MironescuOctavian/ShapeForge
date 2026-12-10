@@ -14,6 +14,11 @@ It currently holds two solvers that transfer a body blendshape to a garment made
 3. **Contact.** Cloth that would end up inside the shaped body is pushed out to its surface, and the push is smoothed
    into the cloth around it.
 
+`WrapSettings.Relax` adds a wider smoothing pass between Cohere and Contact, so a garment keeps its own shape where the
+skin under it slides unevenly, such as the fold under a breast that rises with a smaller bust. `WrapSettings.Smooth`
+(20 mm) keeps hems, edges and thin straps straight; `WrapSettings.Stiff` (40 mm) keeps belts and harnesses straight.
+Both follow the skin less closely than the default, so they are chosen per piece.
+
 **Drape** works in two stages:
 
 1. **Match.** Each garment vertex that lies close to the body and faces the same way follows the body's movement,
@@ -22,7 +27,8 @@ It currently holds two solvers that transfer a body blendshape to a garment made
 2. **Settle.** The garment is solved as one surface. Bumps in the motion smaller than about a centimeter are smoothed
    out, and cloth that ends up inside the shaped body is held at its surface.
 
-Until the app moves here, the existing window uses these solvers through Transfer Method under Advanced.
+Until the app moves here, the existing window uses these solvers through the method menu on each outfit piece and the
+default method under Advanced.
 
 Known limits: Wrap does not make loose cloth hang. A loose front panel below a shrinking bust keeps its place instead of
 swinging back with the bust; creators handle this differently from one garment to the next, so it is left to editing.

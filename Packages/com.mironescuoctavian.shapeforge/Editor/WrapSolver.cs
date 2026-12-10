@@ -10,6 +10,10 @@ namespace ShapeForge.Drape
     public sealed class WrapSettings
     {
         public static WrapSettings Default = new();
+        // Presets for garments that should keep their shape: Smooth for hems, edges and thin straps, Stiff for belts,
+        // harnesses and other rigid parts.
+        public static WrapSettings Smooth = new() { Relax = 20 };
+        public static WrapSettings Stiff = new() { Relax = 40 };
 
         // The body's motion is averaged over about this much around cloth on the skin, and over this much more for
         // every millimeter of gap, so loose cloth follows the overall shape under it and not every crease.
@@ -18,6 +22,9 @@ namespace ShapeForge.Drape
         // Motion is then averaged over garment vertices this close together, so layers, seams and small parts lying
         // together move as one.
         public float Cohere = 3;
+        // The motion is then smoothed over garment positions this far apart, so the garment keeps its own shape where the
+        // skin under it slides unevenly: edges, bands and belts stay straight. Zero keeps the motion close to the skin's.
+        public float Relax = 0;
         // Cloth farther than this from the moving part of the body is left in place.
         public float Reach = 60;
 
@@ -43,6 +50,7 @@ namespace ShapeForge.Drape
     // cloth follows the overall shape. Because the field is smooth in space, cloth across a crease cannot fold into a
     // flap, and anything lying close together moves together.
     // Cohere: the motion is averaged once more over nearby garment positions, whatever piece or layer they belong to.
+    // Relax (optional): the motion is smoothed over a wider distance, so stiff garments keep their shape.
     // Contact: cloth that would end up inside the shaped body is pushed out to its surface, and the push is smoothed
     // into the cloth around it.
     public static class WrapSolver
@@ -109,6 +117,14 @@ namespace ShapeForge.Drape
                 float sigma = settings.Cohere * mm;
                 grid = new PointGrid(rest, all, sigma * 3);
                 motion = Smooth(grid, rest, area, motion, free, sigma);
+            }
+            // Relax.
+            if (settings.Relax > 0)
+            {
+                float sigma = settings.Relax * mm;
+                var all = new List<int>(n);
+                for (int i = 0; i < n; i++) all.Add(i);
+                motion = Smooth(new PointGrid(rest, all, sigma * 3), rest, area, motion, free, sigma);
             }
             report.FieldMilliseconds = watch.Elapsed.TotalMilliseconds - report.SetupMilliseconds;
 
