@@ -22,6 +22,9 @@
   are folded into a "Not affected by this shape" group. Each piece shows Ready, Generated, Check fit or Failed instead
   of "Compatible", with details on hover.
 - **Edit Fit.** The Edit button is now Edit Fit, and its hint says what it opens.
+- **Body detection.** With no outfit chosen, the body comes from the enabled avatar, or the selected one when several
+  are enabled. Preview copies made by NDMF and Modular Avatar no longer hide the body, and outfits on a disabled avatar
+  find its body too.
 - **Fixes.** The hint box no longer shows hints from other Unity windows, and an empty message bar no longer appears
   after scripts reload.
 - **Drape solver.** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near

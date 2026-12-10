@@ -30,11 +30,44 @@ namespace ShapeForge
             return null;
         }
 
+        // The avatar to use when no outfit is chosen: the selected avatar if it is enabled, otherwise the only enabled
+        // avatar in the open scenes or prefab stage. Null when several are enabled and none is selected.
+        internal static Transform ActiveAvatar()
+        {
+            var selected = AvatarRoot(Selection.activeTransform);
+            if (selected && selected.gameObject.activeInHierarchy)
+                return selected;
+            Transform found = null;
+            foreach (var component in StageUtility.GetCurrentStageHandle().FindComponentsOfType<MonoBehaviour>())
+            {
+                if (!component || component.GetType().FullName != DescriptorType || !component.gameObject.activeInHierarchy ||
+                    Hidden(component.gameObject) || component.transform == found)
+                    continue;
+                if (found)
+                    return null;
+                found = component.transform;
+            }
+            return found;
+        }
+
+        // Objects that tools such as NDMF and Modular Avatar create for their previews, like "Proxy renderer for ...".
+        private static bool Hidden(GameObject gameObject) =>
+            (gameObject.hideFlags & (HideFlags.HideInHierarchy | HideFlags.DontSaveInEditor)) != 0;
+
+        // Enabled within its avatar, so a body is found on a disabled avatar the user chose an outfit from.
+        private static bool EnabledUnder(Component component, Transform root)
+        {
+            for (var node = component.transform; node && node != root; node = node.parent)
+                if (!node.gameObject.activeSelf)
+                    return false;
+            return root ? true : component.gameObject.activeInHierarchy;
+        }
+
         internal static SkinnedMeshRenderer FindBody(SkinnedMeshRenderer outfit, Transform root)
         {
             var scope = root ? root : outfit ? outfit.transform.root : null;
             var renderers = scope
-                ? scope.GetComponentsInChildren<SkinnedMeshRenderer>(false)
+                ? scope.GetComponentsInChildren<SkinnedMeshRenderer>(true)
                 : StageUtility.GetCurrentStageHandle().FindComponentsOfType<SkinnedMeshRenderer>();
 
             // A renderer recognised as a body by name and shape count wins. Otherwise accept the renderer carrying clearly
@@ -44,7 +77,7 @@ namespace ShapeForge
             int most = 0, second = 0;
             foreach (var renderer in renderers)
             {
-                if (!renderer.gameObject.activeInHierarchy || renderer == outfit ||
+                if (!EnabledUnder(renderer, scope) || Hidden(renderer.gameObject) || renderer == outfit ||
                     !renderer.sharedMesh || renderer.sharedMesh.blendShapeCount == 0)
                     continue;
                 if (scope && AvatarRoot(renderer) != root)

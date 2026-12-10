@@ -145,6 +145,13 @@ namespace ShapeForge
             Undo.undoRedoPerformed -= OnUndoRedo;
         }
 
+        // With no outfit chosen, selecting an avatar picks the body to use.
+        private void OnSelectionChange()
+        {
+            if (!outfitRoot && !manualBody)
+                InvalidateSelection();
+        }
+
         private void OnPlayModeChanged(PlayModeStateChange change)
         {
             changingPlayMode = change != PlayModeStateChange.EnteredEditMode;
@@ -580,8 +587,9 @@ namespace ShapeForge
             if (!outfitRoot || EditorUtility.IsPersistent(outfitRoot) || !outfitRoot.scene.IsValid() ||
                 avatarRoot == outfitRoot.transform)
             {
+                // Without an outfit, the body comes from the enabled (or selected) avatar.
                 if (!manualBody)
-                    detectedBody = GeneratorAssets.FindBody(null, avatarRoot);
+                    detectedBody = GeneratorAssets.FindBody(null, avatarRoot ? avatarRoot : GeneratorAssets.ActiveAvatar());
                 pieces = Array.Empty<Piece>();
                 return;
             }
