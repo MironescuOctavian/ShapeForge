@@ -29,6 +29,10 @@ namespace ShapeForge
         // fabric fills it in from around it instead of tearing where the skin under it stretches sharply, as under a
         // shrinking bust. Zero turns it off.
         public static float TearGuard = .2f;
+        // Cloth lying on other cloth, like overlapping front panels, a pocket flap or a button, is tied to it this
+        // strongly, fading over LayerReach mm, so the layers move as one instead of opening a gap. Zero turns it off.
+        public static float LayerLink = 1f;
+        public static float LayerReach = 3f;
         public static float ContactWeight = 20f;
         public static int CollisionPasses = 6;
         public static int Iterations = 800;
@@ -104,6 +108,37 @@ namespace ShapeForge
                     weights.TryGetValue(key, out float prior);
                     weights[key] = prior + area / (1.5f * Mathf.Max(lengthSquared, 1e-20f));
                 }
+            }
+
+            // The same graph with extra edges between the given nodes.
+            internal Graph WithLinks(List<(int A, int B, float Weight)> links)
+            {
+                var linked = new Graph { Count = Count, Mass = Mass, Degree = (float[])Degree.Clone(), Start = new int[Count + 1] };
+                var extra = new int[Count];
+                foreach (var link in links) { extra[link.A]++; extra[link.B]++; }
+                for (int i = 0; i < Count; i++) linked.Start[i + 1] = linked.Start[i] + (Start[i + 1] - Start[i]) + extra[i];
+                linked.Neighbor = new int[linked.Start[Count]];
+                linked.Weight = new float[linked.Start[Count]];
+                var fill = new int[Count];
+                for (int i = 0; i < Count; i++)
+                {
+                    fill[i] = linked.Start[i];
+                    for (int k = Start[i]; k < Start[i + 1]; k++)
+                    {
+                        linked.Neighbor[fill[i]] = Neighbor[k];
+                        linked.Weight[fill[i]++] = Weight[k];
+                    }
+                }
+                foreach (var (a, b, weight) in links)
+                {
+                    linked.Neighbor[fill[a]] = b;
+                    linked.Weight[fill[a]++] = weight;
+                    linked.Neighbor[fill[b]] = a;
+                    linked.Weight[fill[b]++] = weight;
+                    linked.Degree[a] += weight;
+                    linked.Degree[b] += weight;
+                }
+                return linked;
             }
 
             // Solves (diag + lambda * L) x = rhs by Jacobi-preconditioned conjugate gradients, one system per axis.
@@ -284,6 +319,108 @@ namespace ShapeForge
             }
         }
 
+        // Ties cloth points that lie on other cloth, so the solve moves them together: another piece, like a button, or
+        // another layer of the same piece, like overlapping front panels or a pocket flap. A layer of the same piece is a
+        // point straight above or below along the surface normal that cannot be reached along the cloth without leaving
+        // the small ball the link reaches over; points nearby on one surface are already tied by the surface itself.
+        private static Graph LinkLayers(Graph graph, Mesh outfit, int[] partners, int[] node, Vector3[] points, float mm)
+        {
+            int count = points.Length;
+            var normals = new Vector3[count];
+            var triangles = outfit.triangles;
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                int a = node[triangles[t]], b = node[triangles[t + 1]], c = node[triangles[t + 2]];
+                var normal = Vector3.Cross(points[b] - points[a], points[c] - points[a]);
+                normals[a] += normal; normals[b] += normal; normals[c] += normal;
+            }
+            for (int n = 0; n < count; n++) normals[n] = normals[n].normalized;
+            var vertexIslands = FindIslands(outfit, partners, out _);
+            var islands = new int[count];
+            for (int i = 0; i < node.Length; i++) islands[node[i]] = vertexIslands[i];
+
+            float sigma = SolverTuning.LayerReach * mm, reach = 3 * sigma;
+            var cells = new Dictionary<Vector3Int, List<int>>();
+            for (int n = 0; n < count; n++)
+            {
+                var key = Vector3Int.FloorToInt(points[n] / reach);
+                if (!cells.TryGetValue(key, out var list)) cells[key] = list = new List<int>();
+                list.Add(n);
+            }
+
+            // inBall[j] == n: j lies within reach of n. connected[j] == n: j is also reachable from n inside that ball.
+            var inBall = new int[count];
+            var connected = new int[count];
+            for (int n = 0; n < count; n++) inBall[n] = connected[n] = -1;
+            var ball = new List<int>();
+            var stack = new Stack<int>();
+            var links = new List<(int A, int B, float Weight)>();
+            var linked = new HashSet<long>();
+            var nearest = new List<(float Distance, int Node)>();
+            for (int n = 0; n < count; n++)
+            {
+                ball.Clear();
+                var key = Vector3Int.FloorToInt(points[n] / reach);
+                for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    if (!cells.TryGetValue(key + new Vector3Int(x, y, z), out var list)) continue;
+                    foreach (int j in list)
+                        if ((points[j] - points[n]).sqrMagnitude <= reach * reach)
+                        {
+                            inBall[j] = n;
+                            ball.Add(j);
+                        }
+                }
+
+                connected[n] = n;
+                stack.Push(n);
+                while (stack.Count > 0)
+                {
+                    int current = stack.Pop();
+                    for (int k = graph.Start[current]; k < graph.Start[current + 1]; k++)
+                    {
+                        int next = graph.Neighbor[k];
+                        if (inBall[next] != n || connected[next] == n) continue;
+                        connected[next] = n;
+                        stack.Push(next);
+                    }
+                }
+
+                // Only the closest few per point: on finely meshed stacked layers the ball holds hundreds, which would
+                // slow the solve without tying the layers any better.
+                nearest.Clear();
+                foreach (int j in ball)
+                {
+                    if (j == n) continue;
+                    var offset = points[j] - points[n];
+                    float distance = offset.magnitude;
+                    // Points at the same place that the seam weld left apart, like the two lips of a pocket slit that
+                    // folds back on itself, are always tied, and much harder, since any gap between them shows.
+                    if (distance < mm * .01f)
+                    {
+                        if (linked.Add(Math.Min(n, j) * (long)count + Math.Max(n, j)))
+                            links.Add((n, j, SolverTuning.LayerLink * 16));
+                        continue;
+                    }
+                    if (connected[j] == n) continue;
+                    if (islands[n] != islands[j] ||
+                        Mathf.Abs(Vector3.Dot(offset, normals[n])) > .7f * distance ||
+                        Mathf.Abs(Vector3.Dot(offset, normals[j])) > .7f * distance)
+                        nearest.Add((distance, j));
+                }
+                nearest.Sort((p, q) => p.Distance.CompareTo(q.Distance));
+                for (int i = 0; i < Mathf.Min(nearest.Count, 4); i++)
+                {
+                    var (distance, j) = nearest[i];
+                    if (linked.Add(Math.Min(n, j) * (long)count + Math.Max(n, j)))
+                        links.Add((n, j, SolverTuning.LayerLink * Mathf.Exp(-distance * distance / (2 * sigma * sigma))));
+                }
+            }
+            return links.Count > 0 ? graph.WithLinks(links) : graph;
+        }
+
         // The Fabric transfer. Each cloth vertex takes the body motion at its foot point, blurred by its distance from
         // the skin; loose cloth rises less than the body under it; one global solve spreads the targets over the fabric
         // with a stiffness that is the same on dense and sparse meshes; runs that bridge a hollow follow their ends; and
@@ -389,6 +526,7 @@ namespace ShapeForge
                 }
                 confidence = guarded;
             }
+            var solver = SolverTuning.LayerLink > 0 ? LinkLayers(graph, outfit, partners, node, points, mm) : graph;
             float lambda = SolverTuning.Smoothing * mm * SolverTuning.Smoothing * mm;
             var diag = new float[count];
             var rhs = new Vector3[count];
@@ -396,7 +534,7 @@ namespace ShapeForge
             var spanTarget = new Vector3[count];
             var spanWeight = new float[count];
             Assemble();
-            var motion = graph.Solve(diag, lambda, rhs, target, SolverTuning.Iterations);
+            var motion = solver.Solve(diag, lambda, rhs, target, SolverTuning.Iterations);
 
             if (SolverTuning.Spans > 0)
             {
@@ -433,7 +571,7 @@ namespace ShapeForge
                     }
                     if (carried == 0) break;
                     Assemble();
-                    motion = graph.Solve(diag, lambda, rhs, motion, SolverTuning.Iterations);
+                    motion = solver.Solve(diag, lambda, rhs, motion, SolverTuning.Iterations);
                 }
             }
 
@@ -456,7 +594,7 @@ namespace ShapeForge
                 }
                 if (added == 0) break;
                 Assemble();
-                motion = graph.Solve(diag, lambda, rhs, motion, SolverTuning.Iterations);
+                motion = solver.Solve(diag, lambda, rhs, motion, SolverTuning.Iterations);
             }
 
             var bodyToOutfit = outfitToBody.inverse;

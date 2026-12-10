@@ -15,6 +15,11 @@
   stays straight instead of breaking into steps (99th-percentile edge stretch 1.56 to 0.22), and accuracy against
   creator shapes is unchanged on average (59.6% to 59.5%): loose tops gain slightly, the jacket and shirt lose a few
   points. Tight edges now sit lower under the bust than with Wrap.
+- **Fabric keeps layers together.** Cloth lying on other cloth, such as overlapping front panels, pocket flaps and
+  buttons, now moves with it, and points at the same place that are not welded, such as the lips of a pocket slit,
+  stay joined. The Milltina jacket no longer opens a see-through gap at its hip pockets (up to 21 mm before), and
+  splits close on the hoodie and shirt as well. Accuracy against creator shapes rises slightly on average (59.5% to
+  59.9% on Breasts_Small, 60.0% to 60.5% on Breasts_Cow).
 - **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
   The menu lists the Wrap methods from closest to the skin to stiffest, then Fabric for loose clothing. Each method
   is described in plain terms with outfit examples. Advanced sets the default for pieces that do not choose their
