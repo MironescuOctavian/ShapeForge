@@ -94,7 +94,7 @@ namespace ShapeForge.Live
             var g = FindRenderer(root, garment);
             var bodyDelta = Frame(b.sharedMesh, shape) ?? throw new ArgumentException($"{body} has no shape {shape}.");
             var authored = Frame(g.sharedMesh, shape);
-            var toBody = b.transform.worldToLocalMatrix * g.transform.localToWorldMatrix;
+            var toBody = MeshToBody(b, g);
             var c = new Case
             {
                 Name = $"{avatar}/{garment}",
@@ -112,6 +112,262 @@ namespace ShapeForge.Live
             c.Millimeter = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z)) > 20 ? .1f : .001f;
             cases[garment] = c;
             return $"{c.Name}: {c.GarmentRest.Length} vertices, creator shape {(authored != null ? "present" : "missing")}.";
+        }
+
+        // The same bind-pose mapping ShapeForge uses, so outfits whose object is scaled while their bones put them in
+        // place land on the body.
+        public static Matrix4x4 MeshToBody(SkinnedMeshRenderer body, SkinnedMeshRenderer piece)
+        {
+            var (bone, pieceToWorld) = MeshToWorld(piece, null);
+            var (_, bodyToWorld) = MeshToWorld(body, bone ? bone.name : null);
+            return bodyToWorld.inverse * pieceToWorld;
+        }
+
+        static (Transform Bone, Matrix4x4 ToWorld) MeshToWorld(SkinnedMeshRenderer renderer, string boneName)
+        {
+            var mesh = renderer.sharedMesh;
+            var bones = renderer.bones;
+            var bindposes = mesh.bindposes;
+            if (bindposes.Length == 0 || bindposes.Length != bones.Length) return (null, renderer.transform.localToWorldMatrix);
+            int chosen = -1;
+            if (boneName != null)
+                for (int i = 0; i < bones.Length && chosen < 0; i++)
+                    if (bones[i] && bones[i].name == boneName) chosen = i;
+            if (chosen < 0)
+            {
+                var total = new float[bones.Length];
+                foreach (var w in mesh.boneWeights)
+                {
+                    total[w.boneIndex0] += w.weight0; total[w.boneIndex1] += w.weight1;
+                    total[w.boneIndex2] += w.weight2; total[w.boneIndex3] += w.weight3;
+                }
+                for (int i = 0; i < bones.Length; i++)
+                    if (bones[i] && total[i] > 0 && (chosen < 0 || total[i] > total[chosen])) chosen = i;
+            }
+            return chosen < 0 ? (null, renderer.transform.localToWorldMatrix) : (bones[chosen], bones[chosen].localToWorldMatrix * bindposes[chosen]);
+        }
+
+        // The wider set: the six reference garments plus the outfits added to the testing avatar with their own shapes.
+        public static string LoadWide(string s = "(No bra)Breasts_Small")
+        {
+            LoadReference(s);
+            const string testing = "Milltina Octa TESTING";
+            foreach (var garment in new[] { "TopTierTank_TankTop2", "9.T-Shirt", "Sweater_Suit", "Shuwa_Fuwa_Shirts_Sleeveless",
+                         "Shuwa_Fuwa_Shirts_Wedge", "ID Strap", "Body Cross Ornament", "Pin", "TopTierTank_Hearts", "NP_bandaid_top" })
+                Load(testing, garment, s);
+            // Tight pieces without a creator shape, for edge stretch only.
+            foreach (var garment in new[] { "Leotard", "Bikini", "Belt Chest" })
+                Load(testing, garment, s);
+            return $"{cases.Count} garments loaded.";
+        }
+
+        // Motions from the last Sweep, by "variant|garment", in body space.
+        public static readonly Dictionary<string, Vector3[]> Results = new();
+
+        // Runs ShapeForge's own pipeline on every loaded garment for each variant and returns a table: accuracy against
+        // the creator's shape where there is one, the 99th-percentile edge stretch, and unwelded points split over 2 mm.
+        // Variants are separated by ';' and read "Method" or "Method:Field=value,Type.Field=value", where a bare field
+        // belongs to SolverTuning. Every changed field is restored afterwards.
+        public static string Sweep(string variants, string shape = "(No bra)Breasts_Small", string only = null)
+        {
+            Type Find(string name)
+            {
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                    if (assembly.GetType("ShapeForge." + name) is { } type) return type;
+                throw new ArgumentException($"No type ShapeForge.{name}.");
+            }
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var fitType = Find("LayerFit");
+            var methodType = Find("TransferMethod");
+            var referenceType = Find("BodyReference");
+            var saved = new List<(System.Reflection.FieldInfo Field, object Value)>();
+            var text = new StringBuilder();
+            var rows = new Dictionary<string, StringBuilder>();
+            var copies = new Dictionary<string, Mesh>();
+            Results.Clear();
+            try
+            {
+                foreach (var variant in variants.Split(';'))
+                {
+                    foreach (var (field, value) in saved) field.SetValue(null, value);
+                    var parts = variant.Split(':');
+                    var method = Enum.Parse(methodType, parts[0].Trim());
+                    if (parts.Length > 1)
+                        foreach (var setting in parts[1].Split(','))
+                        {
+                            var pair = setting.Split('=');
+                            var path = pair[0].Trim();
+                            var type = Find(path.Contains(".") ? path.Substring(0, path.IndexOf('.')) : "SolverTuning");
+                            var field = type.GetField(path.Substring(path.IndexOf('.') + 1), any | System.Reflection.BindingFlags.Static)
+                                ?? throw new ArgumentException($"No field {path}.");
+                            if (!saved.Exists(x => x.Field == field)) saved.Add((field, field.GetValue(null)));
+                            field.SetValue(null, Convert.ChangeType(pair[1].Trim(), field.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                    double accuracy = 0;
+                    int scored = 0;
+                    float worstTear = 0;
+                    var watch = Stopwatch.StartNew();
+                    foreach (var pair in cases)
+                    {
+                        if (only != null && Array.IndexOf(only.Split(','), pair.Key) < 0) continue;
+                        var c = pair.Value;
+                        var g = FindRenderer(c.Avatar, pair.Key);
+                        var body = c.Body.GetComponent<SkinnedMeshRenderer>();
+                        var original = g.sharedMesh;
+                        if (!copies.TryGetValue(pair.Key, out var copy))
+                        {
+                            // A copy without the creator's shape, so the pipeline generates it fresh.
+                            copies[pair.Key] = copy = UnityEngine.Object.Instantiate(original);
+                            copy.ClearBlendShapes();
+                            var dv = new Vector3[original.vertexCount];
+                            var dn = new Vector3[original.vertexCount];
+                            var dt = new Vector3[original.vertexCount];
+                            for (int b = 0; b < original.blendShapeCount; b++)
+                            {
+                                if (original.GetBlendShapeName(b) == shape) continue;
+                                for (int f = 0; f < original.GetBlendShapeFrameCount(b); f++)
+                                {
+                                    original.GetBlendShapeFrameVertices(b, f, dv, dn, dt);
+                                    copy.AddBlendShapeFrame(original.GetBlendShapeName(b), original.GetBlendShapeFrameWeight(b, f), dv, dn, dt);
+                                }
+                            }
+                        }
+                        var weights = new float[original.blendShapeCount];
+                        for (int i = 0; i < weights.Length; i++) weights[i] = g.GetBlendShapeWeight(i);
+                        Vector3[] motion;
+                        try
+                        {
+                            g.sharedMesh = copy;
+                            var fit = Activator.CreateInstance(fitType, any | System.Reflection.BindingFlags.Instance, null,
+                                new object[] { body, new[] { g }, shape, method, Enum.Parse(referenceType, "Neutral"), null }, null);
+                            var mesh = (Mesh)fitType.GetMethod("Build", any | System.Reflection.BindingFlags.Instance)
+                                .Invoke(fit, new object[] { g, null, null, false, null });
+                            motion = Frame(mesh, shape);
+                            UnityEngine.Object.DestroyImmediate(mesh);
+                        }
+                        finally
+                        {
+                            g.sharedMesh = original;
+                            for (int i = 0; i < weights.Length; i++) g.SetBlendShapeWeight(i, weights[i]);
+                        }
+                        var toBody = MeshToBody(body, g);
+                        motion = Array.ConvertAll(motion, toBody.MultiplyVector);
+                        Results[variant + "|" + pair.Key] = motion;
+                        c.Generated = motion;
+
+                        if (!rows.TryGetValue(pair.Key, out var row)) rows[pair.Key] = row = new StringBuilder(pair.Key);
+                        float tear = Tear(c, motion), split = Splits(c, motion);
+                        worstTear = Mathf.Max(worstTear, tear);
+                        if (c.Authored != null)
+                        {
+                            double error = 0, total = 0;
+                            for (int i = 0; i < c.Authored.Length; i++)
+                            {
+                                error += (motion[i] - c.Authored[i]).magnitude;
+                                total += c.Authored[i].magnitude;
+                            }
+                            double score = 100 * (1 - error / total);
+                            accuracy += score;
+                            scored++;
+                            row.Append($" | {score:F1}%");
+                        }
+                        else row.Append(" | -");
+                        row.Append($" t{tear:F2}");
+                        if (split > 0) row.Append($" s{split:F0}");
+                    }
+                    text.AppendLine($"{variant}: average {(scored > 0 ? accuracy / scored : 0):F1}% over {scored}, worst stretch {worstTear:F2}, {watch.ElapsedMilliseconds} ms");
+                }
+            }
+            finally
+            {
+                foreach (var (field, value) in saved) field.SetValue(null, value);
+                foreach (var copy in copies.Values) UnityEngine.Object.DestroyImmediate(copy);
+            }
+            foreach (var row in rows.Values) text.AppendLine(row.ToString());
+            return text.ToString();
+        }
+
+        // Cloth points outside the body at rest that end inside the shaped body, by generalized winding number, counted
+        // only near the part of the body that moves. Returns the count and the deepest one in mm.
+        public static (int Count, float Depth) Inside(Case c, Vector3[] motion)
+        {
+            var moved = new Vector3[c.BodyRest.Length];
+            Bounds region = default;
+            bool any = false;
+            for (int i = 0; i < moved.Length; i++)
+            {
+                moved[i] = c.BodyRest[i] + c.BodyDelta[i];
+                if (c.BodyDelta[i].magnitude < c.Millimeter * .5f) continue;
+                if (!any) { region = new Bounds(c.BodyRest[i], Vector3.zero); any = true; }
+                region.Encapsulate(c.BodyRest[i]);
+                region.Encapsulate(moved[i]);
+            }
+            if (!any) return (0, 0);
+            region.Expand(c.Millimeter * 40);
+            var t = c.BodyTriangles;
+            float Winding(Vector3[] v, Vector3 q)
+            {
+                double sum = 0;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    var a = v[t[i]] - q; var b = v[t[i + 1]] - q; var d = v[t[i + 2]] - q;
+                    float la = a.magnitude, lb = b.magnitude, ld = d.magnitude;
+                    float det = Vector3.Dot(a, Vector3.Cross(b, d));
+                    float div = la * lb * ld + Vector3.Dot(a, b) * ld + Vector3.Dot(b, d) * la + Vector3.Dot(d, a) * lb;
+                    sum += Math.Atan2(det, div);
+                }
+                return (float)(sum / (2 * Math.PI));
+            }
+            int count = 0;
+            float depth = 0;
+            for (int i = 0; i < c.GarmentRest.Length; i++)
+            {
+                var end = c.GarmentRest[i] + motion[i];
+                if (!region.Contains(end)) continue;
+                if (Winding(moved, end) < .5f || Winding(c.BodyRest, c.GarmentRest[i]) >= .5f) continue;
+                count++;
+                float nearest = float.MaxValue;
+                foreach (var p in moved) nearest = Mathf.Min(nearest, (p - end).sqrMagnitude);
+                depth = Mathf.Max(depth, Mathf.Sqrt(nearest) / c.Millimeter);
+            }
+            return (count, depth);
+        }
+
+        // 99th-percentile relative change in length of edges that move.
+        static float Tear(Case c, Vector3[] motion)
+        {
+            var p = c.GarmentRest;
+            var t = c.GarmentTriangles;
+            var stretch = new List<float>();
+            for (int i = 0; i + 2 < t.Length; i += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = t[i + k], b = t[i + (k + 1) % 3];
+                    float rest = (p[a] - p[b]).magnitude;
+                    if (rest < c.Millimeter * .05f || (motion[a].magnitude < c.Millimeter * .5f && motion[b].magnitude < c.Millimeter * .5f)) continue;
+                    stretch.Add(Mathf.Abs((p[a] + motion[a] - p[b] - motion[b]).magnitude / rest - 1));
+                }
+            if (stretch.Count == 0) return 0;
+            stretch.Sort();
+            return stretch[(int)(stretch.Count * .99f)];
+        }
+
+        // Unwelded vertices at the same place that the motion pulls more than 2 mm apart.
+        static float Splits(Case c, Vector3[] motion)
+        {
+            var groups = new Dictionary<Vector3Int, List<int>>();
+            for (int i = 0; i < c.GarmentRest.Length; i++)
+            {
+                var key = Vector3Int.RoundToInt(c.GarmentRest[i] / (c.Millimeter * .01f));
+                if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<int>();
+                list.Add(i);
+            }
+            int count = 0;
+            foreach (var list in groups.Values)
+                for (int a = 0; a < list.Count; a++)
+                    for (int b = a + 1; b < list.Count; b++)
+                        if ((motion[list[a]] - motion[list[b]]).magnitude > 2 * c.Millimeter) count++;
+            return count;
         }
 
         public static Case Get(string garment) =>
