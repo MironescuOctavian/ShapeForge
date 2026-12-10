@@ -27,8 +27,8 @@ Both follow the skin less closely than the default, so they are chosen per piece
 2. **Settle.** The garment is solved as one surface. Bumps in the motion smaller than about a centimeter are smoothed
    out, and cloth that ends up inside the shaped body is held at its surface.
 
-Until the app moves here, the existing window uses these solvers through the method menu on each outfit piece and the
-default method under Advanced.
+Until the app moves here, the existing window offers Wrap, Wrap Smooth and Wrap Stiff in the method menu on each
+outfit piece. Drape scored below Wrap against creator-made shapes and is kept for comparison only.
 
 Known limits: Wrap does not make loose cloth hang. A loose front panel below a shrinking bust keeps its place instead of
 swinging back with the bust; creators handle this differently from one garment to the next, so it is left to editing.

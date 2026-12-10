@@ -11,9 +11,9 @@
 - **Wrap Smooth and Wrap Stiff.** Wrap with an extra smoothing pass over 20 mm or 40 mm of the garment, so hems,
   bands, belts and harnesses keep their shape where the skin under them slides unevenly, as under a shrinking bust.
 - **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
-  The menu groups the methods by use: the Wrap methods from closest to the skin to stiffest, then loose and gap-spanning
-  cloth, then the older methods in a submenu. Each method is described in plain terms with outfit examples. Advanced
-  sets the default for pieces that do not choose their own, and pieces that follow it show their method in italics.
+  The menu lists the Wrap methods from closest to the skin to stiffest, then Fabric for loose clothing. Each method
+  is described in plain terms with outfit examples. Advanced sets the default for pieces that do not choose their
+  own, and pieces that follow it show their method in italics.
 
 ### Window
 - **Suggest Methods.** Picks Wrap Stiff for belts, harnesses, chokers and rings and Wrap Smooth for bras, bikinis,
@@ -27,9 +27,9 @@
   find its body too.
 - **Fixes.** The hint box no longer shows hints from other Unity windows, and an empty message bar no longer appears
   after scripts reload.
-- **Drape solver.** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
-  the body follows it, cloth spanning gaps is filled in from its neighbors, and the garment is solved as one smooth
-  surface that stays outside the shaped body. Available in each piece's method menu.
+- **Fewer methods.** Drape and the classic Barycentric, Weighted and RBF transfers are no longer offered. Against
+  shapes the outfit creators made themselves they scored well below Wrap and Fabric (the hoodie moved the wrong way
+  with Drape), and saved choices of them switch to Wrap. The Drape solver stays in the package for comparison.
 
 ## 0.9.0
 

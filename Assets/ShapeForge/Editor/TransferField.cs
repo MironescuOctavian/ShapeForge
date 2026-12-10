@@ -10,14 +10,18 @@ namespace ShapeForge
     internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap, WrapSmooth, WrapStiff }
 
     // Names and descriptions shown in the window. The menu lists the Wrap methods from closest to the skin to stiffest,
-    // then the methods for special cases, then the older methods in a submenu.
+    // then Fabric for loose clothing. Drape and the classic transfers scored well below these against creator-made
+    // shapes, so the window no longer offers them; the validation checks still run them.
     internal static class TransferMethods
     {
         internal static readonly TransferMethod[] Listed =
         {
             TransferMethod.Wrap, TransferMethod.WrapSmooth, TransferMethod.WrapStiff, TransferMethod.Fabric,
-            TransferMethod.Drape, TransferMethod.Barycentric, TransferMethod.Weighted, TransferMethod.RBF,
         };
+
+        // A method the window offers: saved choices of methods it no longer lists become Wrap.
+        internal static TransferMethod Offered(TransferMethod method) =>
+            Array.IndexOf(Listed, method) >= 0 ? method : TransferMethod.Wrap;
 
         // What each method is for, in a few words, using the names avatar outfit buyers know.
         internal static string Purpose(TransferMethod method) => method switch
@@ -25,22 +29,14 @@ namespace ShapeForge
             TransferMethod.Wrap => "Most clothes (recommended)",
             TransferMethod.WrapSmooth => "Bra bands, straps, necklines",
             TransferMethod.WrapStiff => "Belts, harnesses, chokers",
-            TransferMethod.Fabric => "Loose hoodies, shirts, skirts",
-            TransferMethod.Drape => "Tops stretched across the chest",
-            _ => "Older method",
+            TransferMethod.Fabric => "Loose hoodies, jackets, tops",
+            _ => "",
         };
 
-        // Menu path. A slash makes a submenu.
-        internal static string MenuPath(TransferMethod method) => IsClassic(method)
-            ? "Older methods/" + Label(method)
-            : Label(method) + "  ·  " + Purpose(method);
+        internal static string MenuPath(TransferMethod method) => Label(method) + "  ·  " + Purpose(method);
 
-        internal static bool IsClassic(TransferMethod method) =>
-            method == TransferMethod.Barycentric || method == TransferMethod.Weighted || method == TransferMethod.RBF;
-
-        // A separator goes before the first method of each group.
-        internal static bool StartsGroup(TransferMethod method) =>
-            method == TransferMethod.Fabric || method == TransferMethod.Barycentric;
+        // A separator goes before Fabric, apart from the Wrap methods.
+        internal static bool StartsGroup(TransferMethod method) => method == TransferMethod.Fabric;
 
         // Words in piece names that say what a piece is, in English and Japanese. Belts and other hard parts keep
         // their shape; bras, bands and straps keep straight edges.
@@ -93,16 +89,8 @@ namespace ShapeForge
                 "Keeps the piece's own shape and only moves it along with the body. Use it for belts, harnesses, chokers, " +
                 "O-rings, buckles and other hard parts that should not bend.",
             TransferMethod.Fabric =>
-                "Lets loose clothing hang instead of sticking to the body. Use it for loose hoodies, shirts, skirts and capes.",
-            TransferMethod.Drape =>
-                "For fabric that does not touch the skin everywhere, like a tight top pulled across the chest without " +
-                "dipping between the breasts. The gap is filled in smoothly.",
-            TransferMethod.Barycentric =>
-                "Older method. Copies the movement of the nearest point on the body. Fast, but can leave creases.",
-            TransferMethod.Weighted =>
-                "Older method. Averages the movement of the body around each point. Softer than Barycentric.",
-            TransferMethod.RBF =>
-                "Older method. Very smooth, but can push the clothing too far on big shape keys.",
+                "Lets loose clothing hang instead of sticking to the body, like an open hoodie's front panels. Use it for " +
+                "loose hoodies, jackets and tops. Not for tight pieces: their edges can tear under the bust.",
             _ => "",
         };
     }

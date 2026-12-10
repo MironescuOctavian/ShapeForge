@@ -101,6 +101,17 @@ namespace ShapeForge
                 transferMethod = TransferMethod.Wrap;
                 settingsVersion = 2;
             }
+            // Choices of methods the window no longer offers move to Wrap.
+            transferMethod = TransferMethods.Offered(transferMethod);
+            for (int i = methodChoices.Count - 1; i >= 0; i--)
+            {
+                methodChoices[i] = TransferMethods.Offered(methodChoices[i]);
+                if (methodChoices[i] == transferMethod && i < methodPieces.Count)
+                {
+                    methodPieces.RemoveAt(i);
+                    methodChoices.RemoveAt(i);
+                }
+            }
             minSize = new Vector2(400, 440);
             saveChangesMessage = "Save the ShapeForge corrections before closing?";
             wantsMouseMove = true;
