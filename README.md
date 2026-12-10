@@ -68,12 +68,12 @@ Each outfit piece has its own method menu in the piece list, grouped by use, wit
 
 | Method | Use it for |
 |---|---|
-| **Wrap** | Most fabric. Follows the skin closely, as clothing creators do. The default. |
-| **Wrap Smooth** | Hems, edges and thin straps that should stay straight where the skin slides, such as under the bust. |
-| **Wrap Stiff** | Belts, harnesses, chokers, rings and other parts that keep their own shape. |
-| **Fabric** | Loose cloth that should hang instead of rising with the body. |
-| **Drape** | Cloth stretched across gaps, such as fabric between the breasts. |
-| **Barycentric**, **Weighted**, **RBF** | The classic per-vertex transfers, for comparison. |
+| **Wrap** | Most clothes. The clothing hugs the body the way the outfit creator's own shape keys do. Recommended and the default. |
+| **Wrap Smooth** | Bra bands, the strip between the cups, necklines and straps that look wavy or bent with plain Wrap. |
+| **Wrap Stiff** | Belts, harnesses, chokers, O-rings, buckles and other hard parts that should not bend. |
+| **Fabric** | Loose hoodies, shirts, skirts and capes that should hang instead of sticking to the body. |
+| **Drape** | Tops pulled tight across the chest that do not dip between the breasts. |
+| **Barycentric**, **Weighted**, **RBF** | Older methods, kept under **Older methods** for comparison. |
 
 **Advanced** sets the default method for pieces that do not choose their own.
 

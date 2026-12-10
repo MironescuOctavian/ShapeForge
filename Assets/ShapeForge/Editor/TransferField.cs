@@ -9,7 +9,7 @@ namespace ShapeForge
     internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap, WrapSmooth, WrapStiff }
 
     // Names and descriptions shown in the window. The menu lists the Wrap methods from closest to the skin to stiffest,
-    // then the methods for special cases, then the classic transfers in a submenu.
+    // then the methods for special cases, then the older methods in a submenu.
     internal static class TransferMethods
     {
         internal static readonly TransferMethod[] Listed =
@@ -18,20 +18,20 @@ namespace ShapeForge
             TransferMethod.Drape, TransferMethod.Barycentric, TransferMethod.Weighted, TransferMethod.RBF,
         };
 
-        // What each method is for, in a few words.
+        // What each method is for, in a few words, using the names avatar outfit buyers know.
         internal static string Purpose(TransferMethod method) => method switch
         {
-            TransferMethod.Wrap => "Fitted fabric",
-            TransferMethod.WrapSmooth => "Edges and straps",
-            TransferMethod.WrapStiff => "Belts and rigid parts",
-            TransferMethod.Fabric => "Loose, hanging cloth",
-            TransferMethod.Drape => "Cloth across gaps",
-            _ => "Classic transfer",
+            TransferMethod.Wrap => "Most clothes (recommended)",
+            TransferMethod.WrapSmooth => "Bra bands, straps, necklines",
+            TransferMethod.WrapStiff => "Belts, harnesses, chokers",
+            TransferMethod.Fabric => "Loose hoodies, shirts, skirts",
+            TransferMethod.Drape => "Tops stretched across the chest",
+            _ => "Older method",
         };
 
         // Menu path. A slash makes a submenu.
         internal static string MenuPath(TransferMethod method) => IsClassic(method)
-            ? "Classic transfers/" + Label(method)
+            ? "Older methods/" + Label(method)
             : Label(method) + "  ·  " + Purpose(method);
 
         internal static bool IsClassic(TransferMethod method) =>
@@ -54,21 +54,25 @@ namespace ShapeForge
         internal static string Description(TransferMethod method) => method switch
         {
             TransferMethod.Wrap =>
-                "Wrap follows the skin closely, as clothing creators do. Best for most fabric: tops, bodysuits, dresses and sleeves.",
+                "Recommended for most clothes. The clothing hugs the body the way the outfit creator's own shape keys do. " +
+                "Use it for tops, bodysuits, leotards, dresses, sleeves and pants.",
             TransferMethod.WrapSmooth =>
-                "Wrap Smooth follows the body but evens out sharp bends, so hems, edges and thin straps stay clean where the skin slides, such as under the bust. It sits a little less close to the skin.",
+                "Like Wrap, but keeps lines straight. Try it when a bra band, the strip between the cups, a neckline or a " +
+                "strap looks wavy or bent after the shape. The piece hugs the body slightly less tightly.",
             TransferMethod.WrapStiff =>
-                "Wrap Stiff keeps the piece's own shape and moves it with the body as a whole. For belts, harnesses, chokers, rings and other rigid parts.",
+                "Keeps the piece's own shape and only moves it along with the body. Use it for belts, harnesses, chokers, " +
+                "O-rings, buckles and other hard parts that should not bend.",
             TransferMethod.Fabric =>
-                "Fabric lets loose cloth hang instead of rising with the body. For loose shirts, hoodies and skirts.",
+                "Lets loose clothing hang instead of sticking to the body. Use it for loose hoodies, shirts, skirts and capes.",
             TransferMethod.Drape =>
-                "Drape follows the body and fills in cloth that spans gaps, such as fabric stretched between the breasts.",
+                "For fabric that does not touch the skin everywhere, like a tight top pulled across the chest without " +
+                "dipping between the breasts. The gap is filled in smoothly.",
             TransferMethod.Barycentric =>
-                "Barycentric copies the motion of the closest point on the skin. Simple and fast, but can crease.",
+                "Older method. Copies the movement of the nearest point on the body. Fast, but can leave creases.",
             TransferMethod.Weighted =>
-                "Weighted averages the motion of the nearby skin. A classic transfer, smoother than Barycentric.",
+                "Older method. Averages the movement of the body around each point. Softer than Barycentric.",
             TransferMethod.RBF =>
-                "RBF interpolates the skin's motion smoothly. A classic transfer that can overshoot on large shapes.",
+                "Older method. Very smooth, but can push the clothing too far on big shape keys.",
             _ => "",
         };
     }

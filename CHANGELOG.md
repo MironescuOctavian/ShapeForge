@@ -12,7 +12,7 @@
   bands, belts and harnesses keep their shape where the skin under them slides unevenly, as under a shrinking bust.
 - **Method per piece.** Each outfit piece in the window has its own method menu with a description of each method.
   The menu groups the methods by use: the Wrap methods from closest to the skin to stiffest, then loose and gap-spanning
-  cloth, then the classic transfers in a submenu. Advanced sets the default for pieces that do not choose their own,
+  cloth, then the older methods in a submenu. Each method is described in plain terms with outfit examples. Advanced sets the default for pieces that do not choose their own,
   and pieces that follow it show their method in italics.
 - **Drape solver.** A new two-stage transfer in the `com.mironescuoctavian.shapeforge` package. Cloth near
   the body follows it, cloth spanning gaps is filled in from its neighbors, and the garment is solved as one smooth

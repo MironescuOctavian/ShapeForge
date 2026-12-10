@@ -316,10 +316,10 @@ namespace ShapeForge
             if (showAdvanced)
             {
                 var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("Default Method",
-                    "How pieces follow the body unless they choose their own method in the piece list. " +
+                    "The method every outfit piece uses unless you pick a different one next to that piece. " +
                     TransferMethods.Description(transferMethod)));
                 MethodMenu(rect, transferMethod, null, SetDefaultMethod);
-                EditorGUILayout.LabelField(TransferMethods.Description(transferMethod), footer);
+                GUILayout.Label(TransferMethods.Description(transferMethod), footer);
             }
             bool sourceShape = validBody && shapeNames.Contains(sourceShapeName);
 
@@ -633,7 +633,7 @@ namespace ShapeForge
             var method = MethodFor(renderer);
             bool own = methodPieces.Contains(renderer);
             var rect = GUILayoutUtility.GetRect(104, EditorGUIUtility.singleLineHeight, EditorStyles.popup, GUILayout.Width(104));
-            GUI.Label(rect, new GUIContent("", (own ? "" : "Uses the default method. ") + TransferMethods.Description(method)));
+            GUI.Label(rect, new GUIContent("", (own ? "" : "Uses the default method from Advanced. ") + TransferMethods.Description(method)));
             using (new EditorGUI.DisabledScope(editSession?.Active == true))
                 MethodMenu(rect, method, own ? null : "", next => SetPieceMethod(renderer, next));
         }
