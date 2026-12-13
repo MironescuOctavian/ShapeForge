@@ -21,6 +21,13 @@
 - **Smooth hems.** Fabric keeps open edges, such as hems and the edges of bras and straps, on a smooth line. Edge
   waviness on the Midnight Dominion bikini drops from 2.1 to 1.1 mm and on the chest belt from 0.8 to 0.4 mm, for
   0.2 points of accuracy.
+- **Snug cloth stays on the skin.** Fabric draws cloth that rested on the skin back when the shape would leave it
+  standing off, like a bikini's side strap beside a shrinking bust. On the Midnight Dominion bikini, the share of
+  moving points that lift more than 2 mm off the skin drops from 9% to under 1%. Accuracy over the 16 garments goes
+  from 71.8% to 72.0%; edges stretch slightly more, and the Sweater Suit's hems are wavier (1.7 to 2.5 mm).
+- **Small parts keep their shape between layers.** Keeping garments apart no longer bends narrow parts such as the
+  strap loops around a belt's rings. It mistook a face met sideways past the loop's edge for a crossing and moved the
+  loops on the Midnight Dominion chest belt by up to 8 mm.
 - **Scaled outfit prefabs land on the body.** Outfits are now placed on the body through the bones they are
   skinned to instead of their object transform. Many outfit prefabs scale the outfit object (for example to 1.5) and
   let the bones put the mesh back in place; these were read 200 to 530 mm away from the body, so their shapes came out

@@ -165,7 +165,8 @@ namespace ShapeForge.Live
         public static readonly Dictionary<string, Vector3[]> Results = new();
 
         // Runs ShapeForge's own pipeline on every loaded garment for each variant and returns a table: accuracy against
-        // the creator's shape where there is one, the 99th-percentile edge stretch, and unwelded points split over 2 mm.
+        // the creator's shape where there is one, the 99th-percentile edge stretch, edge waviness, how much cloth lifts off the
+        // skin, and unwelded points split over 2 mm.
         // Variants are separated by ';' and read "Method" or "Method:Field=value,Type.Field=value", where a bare field
         // belongs to SolverTuning. Every changed field is restored afterwards.
         public static string Sweep(string variants, string shape = "(No bra)Breasts_Small", string only = null)
@@ -255,7 +256,7 @@ namespace ShapeForge.Live
                         Results[variant + "|" + pair.Key] = motion;
                         c.Generated = motion;
 
-                        if (!rows.TryGetValue(pair.Key, out var row)) rows[pair.Key] = row = new StringBuilder(pair.Key);
+                        if (!rows.TryGetValue(pair.Key, out var row)) rows[pair.Key] = row = new StringBuilder(pair.Key + (c.Authored != null ? $" (creator {LiftText(c, c.Authored)})" : ""));
                         float tear = Tear(c, motion), split = Splits(c, motion), wave = Wave(c, motion);
                         worstTear = Mathf.Max(worstTear, tear);
                         if (c.Authored != null)
@@ -272,7 +273,7 @@ namespace ShapeForge.Live
                             row.Append($" | {score:F1}%");
                         }
                         else row.Append(" | -");
-                        row.Append($" t{tear:F2} w{wave:F1}");
+                        row.Append($" t{tear:F2} w{wave:F1} {LiftText(c, motion)}");
                         if (split > 0) row.Append($" s{split:F0}");
                     }
                     text.AppendLine($"{variant}: average {(scored > 0 ? accuracy / scored : 0):F1}% over {scored}, worst stretch {worstTear:F2}, {watch.ElapsedMilliseconds} ms");
@@ -331,6 +332,99 @@ namespace ShapeForge.Live
                 depth = Mathf.Max(depth, Mathf.Sqrt(nearest) / c.Millimeter);
             }
             return (count, depth);
+        }
+
+        // How far each moving garment point lifts off the skin, in mm beyond where it rested, by the rule of the Edit Fit
+        // heatmap: one and a half times its distance at rest is free, and so is a gap left by other skin moving away.
+        public static float[] Lift(Case c, Vector3[] motion)
+        {
+            var shaped = Add(c.BodyRest, c.BodyDelta);
+            var rest = new FaceGrid(c.BodyRest, c.BodyTriangles, c.Millimeter * 8);
+            var moved = new FaceGrid(shaped, c.BodyTriangles, c.Millimeter * 8);
+            var lift = new float[motion.Length];
+            float reach = c.Millimeter * 40;
+            System.Threading.Tasks.Parallel.For(0, motion.Length, i =>
+            {
+                if (motion[i].magnitude < c.Millimeter * .5f) return;
+                var p = c.GarmentRest[i];
+                if (!rest.Closest(p, reach, out _, out var before)) return;
+                float far = reach;
+                float free = (p - before).magnitude * 1.5f;
+                if (moved.Closest(p + motion[i], reach, out int face, out var after))
+                {
+                    far = (p + motion[i] - after).magnitude;
+                    int a = c.BodyTriangles[face], b = c.BodyTriangles[face + 1], d = c.BodyTriangles[face + 2];
+                    var normal = Vector3.Cross(c.BodyRest[b] - c.BodyRest[a], c.BodyRest[d] - c.BodyRest[a]);
+                    normal /= Mathf.Max(normal.magnitude, 1e-30f);
+                    free = Mathf.Max(free, Mathf.Abs(Vector3.Dot(normal, p - c.BodyRest[a])) * 1.5f);
+                    var side = Vector3.Cross(shaped[b] - shaped[a], shaped[d] - shaped[a]);
+                    if (Vector3.Dot(side, p + motion[i] - after) < 0) return;
+                }
+                lift[i] = Mathf.Max(0, far - free) / c.Millimeter;
+            });
+            return lift;
+        }
+
+        // The share of moving points that lift more than 2 mm, in percent, and the 99th percentile in mm.
+        static string LiftText(Case c, Vector3[] motion)
+        {
+            var lift = new List<float>();
+            var all = Lift(c, motion);
+            for (int i = 0; i < all.Length; i++)
+                if (motion[i].magnitude >= c.Millimeter * .5f) lift.Add(all[i]);
+            if (lift.Count == 0) return "f0";
+            lift.Sort();
+            return $"f{100f * lift.FindAll(x => x > 2).Count / lift.Count:F0}%/{lift[(int)(lift.Count * .99f)]:F1}";
+        }
+
+        private sealed class FaceGrid
+        {
+            private readonly Dictionary<(int, int, int), List<int>> cells = new();
+            private readonly Vector3[] points;
+            private readonly int[] triangles;
+            private readonly float cell;
+
+            public FaceGrid(Vector3[] points, int[] triangles, float cell)
+            {
+                (this.points, this.triangles, this.cell) = (points, triangles, cell);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    var b = new Bounds(points[triangles[t]], Vector3.zero);
+                    b.Encapsulate(points[triangles[t + 1]]);
+                    b.Encapsulate(points[triangles[t + 2]]);
+                    for (int x = Mathf.FloorToInt(b.min.x / cell); x <= Mathf.FloorToInt(b.max.x / cell); x++)
+                    for (int y = Mathf.FloorToInt(b.min.y / cell); y <= Mathf.FloorToInt(b.max.y / cell); y++)
+                    for (int z = Mathf.FloorToInt(b.min.z / cell); z <= Mathf.FloorToInt(b.max.z / cell); z++)
+                    {
+                        if (!cells.TryGetValue((x, y, z), out var list)) cells[(x, y, z)] = list = new List<int>();
+                        list.Add(t);
+                    }
+                }
+            }
+
+            public bool Closest(Vector3 p, float reach, out int face, out Vector3 point)
+            {
+                face = -1;
+                point = default;
+                float best = reach * reach;
+                int cx = Mathf.FloorToInt(p.x / cell), cy = Mathf.FloorToInt(p.y / cell), cz = Mathf.FloorToInt(p.z / cell);
+                for (int ring = 0; ring <= Mathf.CeilToInt(reach / cell) && (ring < 2 || best > (ring - 1) * cell * ((ring - 1) * cell)); ring++)
+                    for (int x = -ring; x <= ring; x++)
+                    for (int y = -ring; y <= ring; y++)
+                    for (int z = -ring; z <= ring; z++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(x), Mathf.Max(Mathf.Abs(y), Mathf.Abs(z))) != ring) continue;
+                        if (!cells.TryGetValue((cx + x, cy + y, cz + z), out var list)) continue;
+                        foreach (int t in list)
+                        {
+                            var q = ClosestOnTriangle(p, points[triangles[t]], points[triangles[t + 1]], points[triangles[t + 2]]);
+                            float distance = (q - p).sqrMagnitude;
+                            if (distance >= best) continue;
+                            (best, face, point) = (distance, t, q);
+                        }
+                    }
+                return face >= 0;
+            }
         }
 
         // 99th-percentile relative change in length of edges that move.

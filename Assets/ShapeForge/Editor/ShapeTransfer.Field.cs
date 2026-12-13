@@ -36,6 +36,11 @@ namespace ShapeForge
         // Open edges, like hems and the edges of bras and straps, resist bending along their length this strongly, so
         // they keep a smooth line where the skin under them moves unevenly. Zero turns it off.
         public static float HemStiffness = .5f;
+        // Cloth that rested on the skin and would end up standing off it is drawn back this strongly, fading with its gap
+        // at rest over ClingGap mm. It may stand off ClingSlack mm further than at rest. Zero turns it off.
+        public static float Cling = 1f;
+        public static float ClingGap = 8f;
+        public static float ClingSlack = 1f;
         public static float ContactWeight = 20f;
         public static int CollisionPasses = 6;
         public static int Iterations = 800;
@@ -459,7 +464,8 @@ namespace ShapeForge
         // The Fabric transfer. Each cloth vertex takes the body motion at its foot point, blurred by its distance from
         // the skin; loose cloth rises less than the body under it; one global solve spreads the targets over the fabric
         // with a stiffness that is the same on dense and sparse meshes; runs that bridge a hollow follow their ends; and
-        // cloth that would end inside the moved body is pinned outside it and solved again.
+        // cloth that would end inside the moved body is pinned outside it, snug cloth that would stand off it is drawn
+        // back, and both are solved again.
         private static Vector3[] FitField(FitSource body, Mesh outfit, Vector3[] vertices, Matrix4x4 outfitToBody, out string warning,
             bool allowStationary, int[] weld)
         {
@@ -480,6 +486,7 @@ namespace ShapeForge
             var rigid = new Vector3[count];
             var confidence = new float[count];
             var restGap = new float[count];
+            var restDistance = new float[count];
             var judged = new bool[count];
             var found = new bool[count];
             var up = body.Up.sqrMagnitude > 0 ? body.Up.normalized : Vector3.up;
@@ -515,6 +522,7 @@ namespace ShapeForge
                 var (delta, turn) = field.Sample(face, weights, SolverTuning.SigmaPerGap * gap * mm);
                 var bodyNormal = body.OriginalSurface.Normal(face);
                 restGap[n] = Vector3.Dot(offset, bodyNormal);
+                restDistance[n] = offset.magnitude;
                 judged[n] = restGap[n] >= 0;
                 found[n] = true;
                 float falloff = gap / Mathf.Max(SolverTuning.ConfidenceGap, 1e-3f);
@@ -567,6 +575,8 @@ namespace ShapeForge
             var diag = new float[count];
             var rhs = new Vector3[count];
             var contacts = new Dictionary<int, Vector3>();
+            var clingTarget = new Vector3[count];
+            var clingWeight = new float[count];
             var spanTarget = new Vector3[count];
             var spanWeight = new float[count];
             Assemble();
@@ -623,6 +633,22 @@ namespace ShapeForge
                     if (!surface.FindClosest(point, body.Radius, out var face, out _, out var offset)) continue;
                     var normal = surface.Normal(face);
                     float gap = Vector3.Dot(offset, normal);
+                    if (SolverTuning.Cling > 0 && gap > 0)
+                    {
+                        // Other skin may have left the cloth, as the bust does above a belt on the ribs, so the distance to
+                        // the skin that is nearest now counts too.
+                        float before = Mathf.Max(restDistance[n],
+                            Mathf.Abs(Vector3.Dot(body.OriginalSurface.Normal(face), points[n] - body.Positions[face.A])));
+                        float distance = offset.magnitude;
+                        float excess = distance - before - SolverTuning.ClingSlack * mm;
+                        if (excess > 0)
+                        {
+                            float snug = restDistance[n] / (SolverTuning.ClingGap * mm);
+                            clingWeight[n] = SolverTuning.Cling * Mathf.Exp(-snug * snug);
+                            clingTarget[n] = motion[n] - offset * (excess / distance);
+                            if (excess > mm * .1f && clingWeight[n] > .05f) added++;
+                        }
+                    }
                     float required = Mathf.Min(restGap[n], clearance);
                     if (gap >= required - mm * .05f) continue;
                     contacts[n] = motion[n] + normal * Mathf.Min(required - gap, body.Peak);
@@ -669,8 +695,8 @@ namespace ShapeForge
                 for (int n = 0; n < count; n++)
                 {
                     float m = graph.Mass[n];
-                    diag[n] = m * (confidence[n] + 1e-4f + spanWeight[n]);
-                    rhs[n] = target[n] * (m * confidence[n]) + spanTarget[n] * (m * spanWeight[n]);
+                    diag[n] = m * (confidence[n] + 1e-4f + spanWeight[n] + clingWeight[n]);
+                    rhs[n] = target[n] * (m * confidence[n]) + spanTarget[n] * (m * spanWeight[n]) + clingTarget[n] * (m * clingWeight[n]);
                     if (contacts.TryGetValue(n, out var pinned))
                     {
                         diag[n] += m * SolverTuning.ContactWeight;

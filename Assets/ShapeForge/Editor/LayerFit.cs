@@ -134,7 +134,10 @@ namespace ShapeForge
                     {
                         var nearestNormal = Fitted[step - 1].Normal(nearest) * Winding;
                         float nearestGap = Vector3.Dot(fittedOffset, nearestNormal);
-                        if ((IsBody || nearestGap < height) && Vector3.Dot(nearestNormal, normal) > .45f)
+                        // Past the edge of a narrow part, like a belt loop, the nearest face is met sideways and says
+                        // nothing about which side the cloth is on.
+                        if ((IsBody || nearestGap < height && Mathf.Abs(nearestGap) >= fittedOffset.magnitude * .8f) &&
+                            Vector3.Dot(nearestNormal, normal) > .45f)
                         {
                             fittedNormal = nearestNormal;
                             height = nearestGap;
