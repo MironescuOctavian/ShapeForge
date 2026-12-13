@@ -154,6 +154,7 @@ namespace ShapeForge
             bool repaint = input.type == EventType.Repaint;
             if (repaint)
             {
+                DrawHeatmap(camera);
                 DrawCages(camera);
                 DrawMeshOutline(camera, overlay.Contains(hoverMouse) || strip.Contains(hoverMouse) ? null : HoveredPiece(viewport));
             }
@@ -167,6 +168,7 @@ namespace ShapeForge
                 DrawSceneToolbar(overlay, narrow);
                 DrawToolStrip(strip);
                 DrawStatusBar(viewport);
+                DrawHeatLegend(viewport);
                 if (input.type != EventType.Used) Navigate(viewport, overOverlay);
             }
             finally
@@ -207,6 +209,7 @@ namespace ShapeForge
                     GUILayout.MinWidth(50), GUILayout.ExpandWidth(true), GUILayout.Height(ControlHeight));
                 if (next != weight) SetFitWeight(next);
             }
+            if (OverlayButton(HeatmapLabel, heatmap, GUILayout.Width(72))) SetHeatmap(!heatmap);
         }
 
         private void DrawFramePicker()

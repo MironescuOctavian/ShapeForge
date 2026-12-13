@@ -22,16 +22,7 @@ namespace ShapeForge
         private void DrawCages(Camera camera)
         {
             bool full = boxMode || straighten;
-            if (!full && !sculpt) return;
-            if (!cageMaterial)
-            {
-                var shader = Shader.Find("Hidden/ShapeForge/VertexCage");
-                if (!shader) return;
-                cageMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            }
-            cageMaterial.SetVector("_Screen", new Vector4(camera.pixelWidth, camera.pixelHeight));
-            cageMaterial.SetFloat("_PixelScale", (camera.orthographic ? camera.orthographicSize : Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2)) * 2 / camera.pixelHeight);
-            cageMaterial.SetFloat("_Orthographic", camera.orthographic ? 1 : 0);
+            if (!full && !sculpt || !PrepareCageMaterial(camera)) return;
             cageMaterial.SetFloat("_DotRadius", vertexSize * .5f * EditorGUIUtility.pixelsPerPoint);
             cageMaterial.SetFloat("_MarkedOnly", full ? 0 : 1);
             foreach (var piece in ScopedCloth())
@@ -50,6 +41,20 @@ namespace ShapeForge
                 if (full && cageMaterial.SetPass(0)) Graphics.DrawMeshNow(piece.Wires, Matrix4x4.identity);
                 if (cageMaterial.SetPass(1)) Graphics.DrawMeshNow(piece.Dots, Matrix4x4.identity);
             }
+        }
+
+        private bool PrepareCageMaterial(Camera camera)
+        {
+            if (!cageMaterial)
+            {
+                var shader = Shader.Find("Hidden/ShapeForge/VertexCage");
+                if (!shader) return false;
+                cageMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            cageMaterial.SetVector("_Screen", new Vector4(camera.pixelWidth, camera.pixelHeight));
+            cageMaterial.SetFloat("_PixelScale", (camera.orthographic ? camera.orthographicSize : Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2)) * 2 / camera.pixelHeight);
+            cageMaterial.SetFloat("_Orthographic", camera.orthographic ? 1 : 0);
+            return true;
         }
 
         private void RefreshCage(Piece piece)

@@ -274,6 +274,8 @@ namespace ShapeForge
                 xray = see;
                 InvalidateVertexVisibility();
             }
+            bool show = EditorGUILayout.Toggle(HeatmapLabel, heatmap);
+            if (show != heatmap) SetHeatmap(show);
             if (boxMode || straighten) vertexSize = EditorGUILayout.Slider(new GUIContent("Dot size", "Size of the vertex dots."), vertexSize, 3, 12);
         }
 

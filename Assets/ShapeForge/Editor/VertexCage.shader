@@ -1,4 +1,5 @@
-// Draws the edit mode cage: wires in the first pass and round vertex dots of a fixed pixel size in the second.
+// Draws the edit mode cage: wires in the first pass and round vertex dots of a fixed pixel size in the second. The third
+// pass draws the heatmap.
 // Positions are in world space. Dots shrink and wires fade where the mesh is too dense to show them apart.
 Shader "Hidden/ShapeForge/VertexCage"
 {
@@ -96,6 +97,28 @@ Shader "Hidden/ShapeForge/VertexCage"
                 color.a *= saturate(input.disc.z + .5 - length(input.disc.xy));
                 return color;
             }
+            ENDCG
+        }
+
+        // The heatmap: the cloth itself, colored per vertex.
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            Varyings vert(Input input)
+            {
+                Varyings output;
+                float3 view = UnityObjectToViewPos(input.position.xyz);
+                output.position = ClipPosition(view, UnitsPerPixel(view) * .75);
+                output.color = input.color;
+                output.color.a *= _Opacity;
+                output.disc = 0;
+                return output;
+            }
+
+            fixed4 frag(Varyings input) : SV_Target { return input.color; }
             ENDCG
         }
     }

@@ -56,6 +56,9 @@
   cloth around the selection with it.
 - **Fix All.** Lifts the cloth out of the body in one step, and one undo reverses it. Touching layers and contact too
   shallow to see are no longer reported as left over.
+- **Heatmap.** Colors the cloth where the blendshape fits badly: red for clipping, orange for stretched or squashed
+  cloth, blue for cloth that floats off the body. It is measured against the garment as its creator made it and against
+  how the skin under it moved, so cloth that shrinks with the body or always hung loose is not marked.
 - **Undo while editing.** Ctrl+Z and Ctrl+Y always act on the cloth edits during a session. Before, they could reach
   Unity's own undo and change the scene when nothing in the Scene View had keyboard focus. After editing, Ctrl+Z no
   longer hides the garments.

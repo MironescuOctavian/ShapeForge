@@ -45,6 +45,11 @@ namespace ShapeForge
             internal int[] CageVertices, CageWires;
             internal bool CageMoved, CageMarked;
             internal float[] MoveWeights;
+            internal Vector3[] Rest;
+            internal ShapeTransfer.TriangleSurface RestSurface;
+            internal Heat[] Heat;
+            internal Mesh HeatMesh;
+            internal bool HeatDirty = true;
 
             internal void SelectionChanged()
             {
@@ -377,6 +382,7 @@ namespace ShapeForge
             piece.WorldNormals = Array.ConvertAll(piece.Baked.normals, normalsToWorld.MultiplyVector);
             piece.PickSurfaceDirty = true;
             piece.CageMoved = true;
+            piece.HeatDirty = true;
             if (outlinePiece == piece) outlinePiece = null;
             if (sceneEditing) SceneView.RepaintAll();
             piece.Faces ??= new List<(int A, int B, int C)>(Triangles(piece.Baked)).ToArray();
@@ -2130,22 +2136,10 @@ namespace ShapeForge
                 if (!IsVisible(piece) || piece.Faces.Length == 0)
                     continue;
                 surfaces[i] = PickSurface(piece);
-                var toWorld = piece.Renderer.localToWorldMatrix;
-                winding[i] = Mathf.Sign(toWorld.determinant);
-                int shape = piece.Renderer.sharedMesh.GetBlendShapeIndex(targetShape);
-                var temporary = new Mesh { hideFlags = HideFlags.HideAndDontSave };
-                try
-                {
-                    piece.Renderer.SetBlendShapeWeight(shape, piece.Source == body && previewFit.Reverse ? 100 : 0);
-                    piece.Renderer.BakeMesh(temporary, true);
-                    restPositions[i] = Array.ConvertAll(temporary.vertices, toWorld.MultiplyPoint3x4);
-                    rest[i] = new ShapeTransfer.TriangleSurface(surfaces[i], restPositions[i]);
-                }
-                finally
-                {
-                    piece.Renderer.SetBlendShapeWeight(shape, piece.Source == body && previewFit.Reverse ? 100 - weight : weight);
-                    UnityEngine.Object.DestroyImmediate(temporary);
-                }
+                winding[i] = Mathf.Sign(piece.Renderer.localToWorldMatrix.determinant);
+                BakeRest(piece);
+                restPositions[i] = piece.Rest;
+                rest[i] = piece.RestSurface = new ShapeTransfer.TriangleSurface(surfaces[i], piece.Rest);
                 yield return 0;
             }
 
@@ -2305,6 +2299,7 @@ namespace ShapeForge
                 UnityEngine.Object.DestroyImmediate(piece.Baked);
                 if (piece.Dots) UnityEngine.Object.DestroyImmediate(piece.Dots);
                 if (piece.Wires) UnityEngine.Object.DestroyImmediate(piece.Wires);
+                if (piece.HeatMesh) UnityEngine.Object.DestroyImmediate(piece.HeatMesh);
             }
             if (cageMaterial) UnityEngine.Object.DestroyImmediate(cageMaterial);
             pieces.Clear();

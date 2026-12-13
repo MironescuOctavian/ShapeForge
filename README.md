@@ -62,6 +62,7 @@ To build the package from source, see the [installation and release guide](docs/
 | **Erase Edits** | Paint your edits away, back to the generated shape. |
 | **More** | **Straighten** a strap between two points, **Relax** stretched cloth, **Scale Motion**, and **Lock** cloth in place. |
 
+- **Heatmap** colors the cloth where the blendshape fits badly: red where skin pokes through, orange where the cloth is stretched or squashed, and blue where it floats off the body. It compares with the garment as its creator made it and updates while you edit.
 - **Brush size:** press <kbd>F</kbd> and move the mouse, or <kbd>Shift</kbd> + scroll. Holding <kbd>Shift</kbd> while painting smooths.
 - **Mirror** applies brush strokes to both sides of the body. **X-ray** shows points through the cloth.
 - <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes and <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes. <kbd>Esc</kbd> cancels a stroke or clears the selection.

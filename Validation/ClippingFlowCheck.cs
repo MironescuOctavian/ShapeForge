@@ -52,6 +52,7 @@ public static class ClippingFlowCheck
             throw new Exception("Undo did not restore prior draft");
         window.Release();
         CheckFixAll(body, cloth);
+        CheckHeatmap(body, cloth);
         Debug.Log("CLIPPING PREVIEW CANCEL APPLY UNDO PASSED");
     }
 
@@ -82,6 +83,36 @@ public static class ClippingFlowCheck
         if (((ICollection)Field("brushRedo")).Count > 0 || layer.Correction(first, 100).Max(x => x.z) <= 0 ||
             layer.Correction(second, 100).Max(x => x.z) <= 0)
             throw new Exception("One redo must repeat all of Fix All");
+        window.Release();
+    }
+
+    // The heatmap marks cloth that clips, stretches or floats, and only that.
+    private static void CheckHeatmap(SkinnedMeshRenderer body, SkinnedMeshRenderer cloth)
+    {
+        var window = new FitPreview();
+        window.Start(body, new[] { cloth }, "Fit");
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var piece = ((IList)typeof(FitPreview).GetField("pieces", flags).GetValue(window))[1];
+        float[] Worst(params Vector3[] motion)
+        {
+            typeof(FitPreview).GetMethod("ApplyDraft", flags).Invoke(window, new object[] { piece, motion });
+            typeof(FitPreview).GetMethod("RefreshHeat", flags).Invoke(window, new[] { piece });
+            var heat = ((Array)piece.GetType().GetField("Heat", flags).GetValue(piece)).Cast<object>().ToArray();
+            return new[] { "Clipping", "Stretch", "Floating" }
+                .Select(name => heat.Max(x => (float)x.GetType().GetField(name, flags).GetValue(x))).ToArray();
+        }
+        void Expect(string name, float[] heat, int problem)
+        {
+            for (int i = 0; i < 3; i++)
+                if (i == problem ? heat[i] < .5f : heat[i] > .01f)
+                    throw new Exception($"Heatmap on {name} cloth: clipping {heat[0]:F2}, stretch {heat[1]:F2}, floating {heat[2]:F2}");
+        }
+        // The body moves 10 mm forward and the cloth rests 4 mm in front of it.
+        var follow = Vector3.forward * .01f;
+        Expect("following", Worst(follow, follow, follow), -1);
+        Expect("clipping", Worst(Vector3.zero, Vector3.zero, Vector3.zero), 0);
+        Expect("stretched", Worst(follow, follow + Vector3.right * .03f, follow + Vector3.up * .03f), 1);
+        Expect("floating", Worst(follow * 4, follow * 4, follow * 4), 2);
         window.Release();
     }
 
