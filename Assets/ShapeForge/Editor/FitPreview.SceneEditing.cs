@@ -146,27 +146,32 @@ namespace ShapeForge
             float inset = Mathf.Min(48, viewport.width * .12f);
             float overlayWidth = Mathf.Min(430, viewport.width - inset - 10);
             bool narrow = overlayWidth < 350;
-            float overlayHeight = narrow ? 86 : 60;
-            if (tool != Tool.Inspect) overlayHeight += 25;
-            var overlay = new Rect(inset, 10, overlayWidth, overlayHeight);
+            var overlay = new Rect(inset, 10, overlayWidth, narrow ? 86 : 60);
+            var strip = StripRect(viewport, overlay);
             var input = Event.current;
             bool repaint = input.type == EventType.Repaint;
-            if (repaint) DrawMeshPulse(camera);
+            if (repaint)
+            {
+                DrawCages(camera);
+                DrawMeshPulse(camera);
+            }
 
             Handles.BeginGUI();
             try
             {
-                bool overOverlay = overlay.Contains(input.mousePosition);
+                bool overOverlay = overlay.Contains(input.mousePosition) || strip.Contains(input.mousePosition);
                 HandleEditKeys();
                 if (repaint) DrawSceneMarkers(viewport, overOverlay);
                 DrawSceneToolbar(overlay, narrow);
+                DrawToolStrip(strip);
+                DrawStatusBar(viewport);
                 if (input.type != EventType.Used) Navigate(viewport, overOverlay);
             }
             finally
             {
                 Handles.EndGUI();
             }
-            if ((input.type == EventType.MouseMove || input.type == EventType.KeyUp || input.type == EventType.Used) && (sculpt || tool == Tool.Vertices || straighten))
+            if ((input.type == EventType.MouseMove || input.type == EventType.KeyUp || input.type == EventType.Used) && tool != Tool.Inspect)
                 view.Repaint();
         }
 
@@ -174,9 +179,7 @@ namespace ShapeForge
         {
             if (Event.current.type == EventType.Repaint)
             {
-                EditorGUI.DrawRect(overlay, Chrome);
-                DrawOutline(overlay, RuleColor);
-                EditorGUI.DrawRect(new Rect(overlay.x, overlay.y, 3, overlay.height), RuleColor);
+                FillRounded(overlay, Chrome, 6);
             }
             using (new GUILayout.AreaScope(new Rect(overlay.x + 8, overlay.y + 4, overlay.width - 16, overlay.height - 8)))
             {
@@ -190,11 +193,6 @@ namespace ShapeForge
                     using (new EditorGUI.DisabledScope(PreviewingPatch))
                         using (new EditorGUILayout.HorizontalScope()) DrawMeshPicker();
                 using (new EditorGUILayout.HorizontalScope()) DrawSceneWeight();
-                if (tool != Tool.Inspect)
-                {
-                    var hint = $"{ToolLabels[(int)tool]} · {SceneToolHint()}";
-                    GUILayout.Label(hint, EditorStyles.whiteMiniLabel, GUILayout.Height(21));
-                }
             }
         }
 
@@ -208,27 +206,6 @@ namespace ShapeForge
                 if (next != weight) SetFitWeight(next);
             }
         }
-
-        private string SceneToolHint()
-        {
-            if (!EditableFrame && (sculpt || straighten)) return "Choose an authored frame in Settings to edit.";
-            if (PreviewingPatch) return "Review the fix, then Apply or Cancel in Settings.";
-            if (sculpt) return $"{BrushLabel()} · Drag to edit. Shift-scroll to resize.";
-            if (boxMode) return ScopeSelectionCount > 0 ? "Drag Move to reposition." : "Click or drag to select vertices.";
-            if (straighten) return ToolHint();
-            return "Scan the current cloth scope in ShapeForge.";
-        }
-
-        private string BrushLabel() => brushMode switch
-        {
-            Brush.ClearSkin => "Clipping Brush",
-            Brush.Restore => "Restore Brush",
-            Brush.Relax => "Relax",
-            _ => SculptBrushNames[Array.IndexOf(SculptBrushes, brushMode)]
-        };
-
-        private static readonly string[] ToolLabels =
-            { "Select Cloth", "Sculpt", "Vertex Control", "Clipping", "Cleanup", "Cleanup" };
 
         private void DrawFramePicker()
         {
@@ -352,73 +329,11 @@ namespace ShapeForge
             strokeStart = priorCorrection ?? previewFit.GeneratedMotion(piece.Source, weight);
         }
 
-        private bool TrySelectionHandle(Piece piece, Rect rect, out Vector3 projected)
-        {
-            projected = default;
-            if (!EditableFrame || piece.SelectionCount == 0 || !IsVisible(piece)) return false;
-            var center = Vector3.zero;
-            int count = 0;
-            foreach (int i in piece.SelectedVertices)
-            {
-                if (piece.Protection != null && piece.Protection[i]) continue;
-                center += piece.World[i];
-                count++;
-            }
-            if (count == 0) return false;
-            projected = EditCamera.WorldToViewportPoint(center / count);
-            return projected.z > 0 && rect.Contains(ScreenPoint(rect, projected));
-        }
-
-        private bool BeginMoveSelection(Rect rect, Event input, int control)
-        {
-            if (input.alt || input.control || input.command) return false;
-            foreach (var piece in ScopedCloth())
-            {
-                if (!TrySelectionHandle(piece, rect, out var projected) ||
-                    !MoveHandleRect(rect, projected).Contains(input.mousePosition)) continue;
-                CaptureStroke(piece);
-                movingSelection = true;
-                strokeMouse = input.mousePosition;
-                strokeDepth = projected.z;
-                strokeControl = control;
-                GUIUtility.hotControl = control;
-                input.Use();
-                return true;
-            }
-            return false;
-        }
-
-        private static Vector3[] MoveSelectedVertices(Piece piece, Vector3[] start, Vector3 worldDelta)
-        {
-            var motion = (Vector3[])start.Clone();
-            var localDelta = ShapeTransfer.WorldToMesh(piece.Renderer).MultiplyVector(worldDelta);
-            for (int i = 0; i < motion.Length; i++)
-                if (InSelection(piece, i) && (piece.Protection == null || !piece.Protection[i]))
-                    motion[i] += localDelta;
-            return motion;
-        }
-
-        private void DrawMoveHandle(Rect rect)
-        {
-            foreach (var piece in ScopedCloth())
-            {
-                if (!TrySelectionHandle(piece, rect, out var projected)) continue;
-                var handle = MoveHandleRect(rect, projected);
-                EditorGUI.DrawRect(handle, Chrome);
-                DrawOutline(handle, RuleColor);
-                GUI.Label(handle, "✥ Move", EditorStyles.centeredGreyMiniLabel);
-                EditorGUIUtility.AddCursorRect(handle, MouseCursor.MoveArrow);
-            }
-        }
-
-        private static Rect MoveHandleRect(Rect rect, Vector3 projected) =>
-            new(ScreenPoint(rect, projected) - new Vector2(24, 12), new Vector2(48, 24));
-
         private void DrawClippingArrow(Rect rect, Piece piece, Vector3 center, (int A, int B, int C) face)
         {
             var reference = BrushReference(piece);
             var surface = PickSurface(reference);
-            var normal = Vector3.Cross(piece.World[face.B] - piece.World[face.A], piece.World[face.C] - piece.World[face.A]).normalized *
+            var normal = ShapeTransfer.Direction(Vector3.Cross(piece.World[face.B] - piece.World[face.A], piece.World[face.C] - piece.World[face.A])) *
                 Mathf.Sign(piece.Renderer.localToWorldMatrix.determinant);
             float winding = Mathf.Sign(reference.Renderer.localToWorldMatrix.determinant);
             if (surface == null || !TryClearanceContact(surface, winding, center, normal, brushRadius, brushGapMm * .001f, out var direction, out _)) return;

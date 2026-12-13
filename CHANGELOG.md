@@ -46,6 +46,16 @@
   are folded into a "Not affected by this shape" group. Each piece shows Ready, Generated, Check fit or Failed instead
   of "Compatible", with details on hover.
 - **Edit Fit.** The Edit button is now Edit Fit, and its hint says what it opens.
+- **Simpler editing tools.** Edit Fit has one list of tools, in a strip in the Scene View and in the window: Select,
+  Vertices, Grab, Push, Smooth, Fix Clipping and Erase Edits, with the rarely used ones under More. A line at the
+  bottom of the view says what the current tool does.
+- **Brush circle.** The brush is drawn as a ring lying on the cloth, with a second ring on the mirrored side. Press F to
+  resize it, hold Shift to smooth and Ctrl to reverse. Push and Smooth now paint along the stroke.
+- **Vertex editing.** Vertices show as round dots with the mesh lines between them, orange when selected. Select by
+  click, box or painting, or double-click an edge for the whole hem, then drag the arrows. Soft spread moves the
+  cloth around the selection with it.
+- **Fix All.** Lifts the cloth out of the body in one step, and one undo reverses it. Touching layers and contact too
+  shallow to see are no longer reported as left over.
 - **Body detection.** With no outfit chosen, the body comes from the enabled avatar, or the selected one when several
   are enabled. Preview copies made by NDMF and Modular Avatar no longer hide the body, and outfits on a disabled avatar
   find its body too.
@@ -53,7 +63,7 @@
   after scripts reload.
 - **Fewer methods.** Drape and the classic Barycentric, Weighted and RBF transfers are no longer offered. Against
   shapes the outfit creators made themselves they scored well below Wrap and Fabric (the hoodie moved the wrong way
-  with Drape), and saved choices of them switch to Wrap. The Drape solver stays in the package for comparison.
+  with Drape), and saved choices of them switch to Fabric. The Drape solver stays in the package for comparison.
 
 ## 0.9.0
 

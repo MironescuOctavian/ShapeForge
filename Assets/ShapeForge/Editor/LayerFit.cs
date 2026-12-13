@@ -111,7 +111,7 @@ namespace ShapeForge
                 var a = Rest[face.A];
                 var ab = Rest[face.B] - a;
                 var ac = Rest[face.C] - a;
-                var normal = Vector3.Cross(ab, ac).normalized * Winding;
+                var normal = ShapeTransfer.Direction(Vector3.Cross(ab, ac)) * Winding;
                 float gap = Vector3.Dot(offset, normal);
                 // Only an originally outside, near-normal projection establishes layer order.
                 if (gap < 0 || (!IsBody && (gap <= radius * .002f || gap < offset.magnitude * .8f)))
@@ -123,7 +123,7 @@ namespace ShapeForge
                     var aMotion = At(face.A, t);
                     var bMotion = At(face.B, t);
                     var cMotion = At(face.C, t);
-                    var fittedNormal = Vector3.Cross(ab + bMotion - aMotion, ac + cMotion - aMotion).normalized * Winding;
+                    var fittedNormal = ShapeTransfer.Direction(Vector3.Cross(ab + bMotion - aMotion, ac + cMotion - aMotion)) * Winding;
                     if (Vector3.Dot(fittedNormal, normal) < .65f)
                         continue;
                     var sampleMotion = Vector3.LerpUnclamped(previous, motion + push, t);

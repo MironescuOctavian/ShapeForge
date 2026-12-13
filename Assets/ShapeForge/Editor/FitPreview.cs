@@ -23,7 +23,6 @@ namespace ShapeForge
             internal int VisibilityVersion = -1;
             internal int SelectionCount;
             internal bool[] BrushBoundary;
-            internal Vector3[] RestWorld;
             internal SkinnedMeshRenderer Renderer;
             internal Mesh Baked;
             internal SkinnedMeshRenderer Source;
@@ -43,6 +42,16 @@ namespace ShapeForge
             internal bool HiddenBySession;
             internal (int A, int B, int First, int Second)[] OutlineEdges;
             internal (int A, int B, int C)[] Faces;
+            internal Mesh Dots, Wires;
+            internal int[] CageVertices, CageWires;
+            internal bool CageMoved, CageMarked;
+            internal float[] MoveWeights;
+
+            internal void SelectionChanged()
+            {
+                MoveWeights = null;
+                CageMarked = true;
+            }
         }
 
         private readonly List<Piece> pieces = new();
@@ -54,45 +63,45 @@ namespace ShapeForge
         private float size;
         private SkinnedMeshRenderer body;
         private string targetShape = "";
-        private enum Brush { Grab, PushOut, Smooth, Multiply, ClearSkin, ElasticDeform, Protect, Unprotect, Restore, Relax }
-        private static readonly Brush[] SculptBrushes = { Brush.Grab, Brush.ElasticDeform, Brush.PushOut, Brush.Smooth, Brush.Multiply };
-        private static readonly string[] SculptBrushNames = { "Grab", "Elastic Deform", "Push Out", "Smooth Transfer", "Multiply" };
-        private enum Tool { Inspect, Sculpt, Vertices, Clipping, Restore, Relax }
+        private enum Brush { Grab, PushOut, Smooth, Multiply, ClearSkin, ElasticDeform, Protect, Restore, Relax }
+        private enum Tool { Inspect, Sculpt, Vertices, Straighten, Clipping, Restore, Relax }
         private Tool tool;
         private Brush sculptBrush;
-        private Tool cleanupTool = Tool.Relax;
-        private bool clippingBrush = true;
-        private Brush brushMode;
+        private bool elasticGrab;
+        private bool sculpt => tool is Tool.Sculpt or Tool.Clipping or Tool.Restore or Tool.Relax;
+        private bool boxMode => tool == Tool.Vertices;
+        private bool straighten => tool == Tool.Straighten;
+        // Shift smooths with any brush and Ctrl turns Push and Lock around, as long as the key is held.
+        private bool smoothHeld, invertHeld;
+        private Brush ActiveBrush => smoothHeld ? Brush.Smooth : tool switch
+        {
+            Tool.Clipping => Brush.ClearSkin,
+            Tool.Restore => Brush.Restore,
+            Tool.Relax => Brush.Relax,
+            _ => sculptBrush
+        };
+        private bool PaintBrush => ActiveBrush is not (Brush.Grab or Brush.ElasticDeform);
+        private bool UsesStrength => PaintBrush && ActiveBrush is not (Brush.Multiply or Brush.Protect);
         private float brushStrength = .5f;
         private float brushGapMm = .5f;
         private int brushReference;
-        private bool restoreOriginal;
-        private bool boxMode;
-        private bool showAllVertices;
         private bool boxDragging;
         private int boxControl;
         private Vector2 boxStart, boxEnd;
         private bool stampQueued;
         private Rect stampViewport;
         private Vector2 stampPosition, lastStampPosition;
-        private bool stampThroughBody;
-        private bool SurfaceBrush => brushMode is Brush.ClearSkin or Brush.Restore or Brush.Relax;
-        private bool PaintBrush => SurfaceBrush || brushMode is Brush.Multiply or Brush.Protect or Brush.Unprotect;
         private float transferMultiplier = 1.2f;
         private Vector3[] strokeNormals;
-        private Vector3[] strokeSmooth;
-        private bool sculpt;
-        private float vertexSize = 4;
         private bool showClipMarkers = true;
-        private float brushRadius = .015f;
-        private readonly Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask)> brushUndo = new();
-        private readonly Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask)> brushRedo = new();
+        private float brushRadius = .025f;
+        private readonly Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask, bool Linked)> brushUndo = new();
+        private readonly Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask, bool Linked)> brushRedo = new();
         private SceneView editView;
         private bool sceneEditing;
         private double meshPulseStarted = -1;
         private double lastScenePulse;
         private Camera EditCamera => editView ? editView.camera : preview.camera;
-        private bool movingSelection;
         private Vector3[] priorCorrection;
         private Vector3[] priorDraft;
         private bool[] priorProtection;
@@ -101,8 +110,8 @@ namespace ShapeForge
         private float relaxStrength = .2f;
         private float BrushStrength
         {
-            get => brushMode == Brush.Relax ? relaxStrength : brushStrength;
-            set { if (brushMode == Brush.Relax) relaxStrength = value; else brushStrength = value; }
+            get => ActiveBrush == Brush.Relax ? relaxStrength : brushStrength;
+            set { if (ActiveBrush == Brush.Relax) relaxStrength = value; else brushStrength = value; }
         }
         private const float ControlHeight = 25;
         private static readonly Color Chrome = new(.15f, .15f, .15f);
@@ -110,7 +119,6 @@ namespace ShapeForge
         private static readonly Color Gold = new(.93f, .72f, .39f);
         private GUIStyle floatingButton;
         private GUIStyle floatingLabel;
-        private string controlHelp;
         private int selectedMesh = -1;
         private GUIContent[] scopeNames;
         private Piece ScopedPiece => selectedMesh < 0 ? null : pieces[selectedMesh + 1];
@@ -131,17 +139,12 @@ namespace ShapeForge
         }
         private bool isolateMesh;
         private GUIContent[] editableNames;
-        private bool cullBackfaces = true;
-        private bool zTest = true;
         private bool[] strokeVisible;
-        private bool strokeThroughBody;
-        private bool hoverThroughBody;
         private Piece hoverBrushPiece;
         private Vector3 hoverBrushCenter;
         private (int A, int B, int C) hoverBrushFace;
         private float hoverBrushRadius;
-        private int hoverBrushAxes;
-        private List<(float[] Distances, Vector3 Sign)> hoverBrushes;
+        private List<(float[] Distances, Vector3 Sign, Vector3 Center, (int A, int B, int C) Face)> hoverBrushes;
         private bool visibilityThroughBody;
         private IEnumerator<int> clippingWork;
         private int visibilityVersion;
@@ -172,7 +175,6 @@ namespace ShapeForge
         private bool PreviewingPatch => patchBaseMesh != null;
         private string status;
         private Piece strokePiece;
-        private bool straighten;
         private Piece spanPiece;
         private Vector3 spanStart;
         private Vector3 spanEnd;
@@ -185,12 +187,15 @@ namespace ShapeForge
         private Vector3[] spanOffsets;
         private float spanStrength = .75f;
         private Vector3[] strokeStart;
-        private List<(float[] Distances, Vector3 Sign)> strokeBrushes;
-        private int symmetryAxes;
+        private List<(float[] Distances, Vector3 Sign, Vector3 Center, (int A, int B, int C) Face)> strokeBrushes;
+        private bool mirror = true;
+        private bool hoverBrushMirror;
+        private bool resizing;
+        private float resizeFrom;
+        private Vector2 resizeMouse;
         private Vector3 strokeCenter;
         private (int A, int B, int C) strokeFace;
         private Vector2 strokeCurrent;
-        private bool strokeInDepth;
         private Vector2 hoverMouse;
         private Vector2 strokeMouse;
         private float strokeDepth;
@@ -372,6 +377,7 @@ namespace ShapeForge
             var normalsToWorld = renderer.worldToLocalMatrix.transpose;
             piece.WorldNormals = Array.ConvertAll(piece.Baked.normals, normalsToWorld.MultiplyVector);
             piece.PickSurfaceDirty = true;
+            piece.CageMoved = true;
             if (outlinePiece == piece) outlinePiece = null;
             if (sceneEditing) SceneView.RepaintAll();
             piece.Faces ??= new List<(int A, int B, int C)>(Triangles(piece.Baked)).ToArray();
@@ -412,7 +418,7 @@ namespace ShapeForge
                             }
                             GUIUtility.ExitGUI();
                         }
-                        using (new EditorGUI.DisabledScope(!unsavedEdits || strokePiece != null || PreviewingPatch))
+                        using (new EditorGUI.DisabledScope(!unsavedEdits || Busy || PreviewingPatch))
                             if (ToolbarButton(new GUIContent("Save Corrections", "Save the corrected fit as restorable meshes."),
                                 true, ButtonStyle.Primary, GUILayout.Width(126))) { FinishSaving(); GUIUtility.ExitGUI(); }
                     }
@@ -425,10 +431,8 @@ namespace ShapeForge
                 }
 
                 HandleEditKeys();
-                if (Event.current.type == EventType.Repaint) controlHelp = null;
                 DrawRowDivider();
-                float bodyHeight = Mathf.Min(settingsContentHeight + 4, Mathf.Max(110, host.position.height - 120));
-                using (var scroll = new EditorGUILayout.ScrollViewScope(settingsScroll, GUILayout.Height(bodyHeight)))
+                using (var scroll = new EditorGUILayout.ScrollViewScope(settingsScroll, GUILayout.Height(Mathf.Max(110, host.position.height - 120))))
                 {
                     settingsScroll = scroll.scrollPosition;
                     using (new EditorGUILayout.VerticalScope(GUILayout.ExpandHeight(false)))
@@ -447,23 +451,14 @@ namespace ShapeForge
                         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                         {
                             GUILayout.Label("Tools", EditorStyles.boldLabel);
-                            using (new EditorGUI.DisabledScope(PreviewingPatch))
-                                using (new EditorGUILayout.HorizontalScope()) DrawEditTools();
+                            DrawToolPanel(width - 53);
+                            GUILayout.Space(4);
                         }
                         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                         {
-                            GUILayout.Label("Tool settings", EditorStyles.boldLabel);
-                            DrawToolControls(width - 53);
+                            GUILayout.Label(CurrentTool.Name, EditorStyles.boldLabel);
+                            DrawToolControls();
                             if (!string.IsNullOrEmpty(status)) EditorGUILayout.LabelField(status, EditorStyles.wordWrappedMiniLabel);
-                        }
-                    }
-                    if (Event.current.type == EventType.Repaint)
-                    {
-                        float measured = GUILayoutUtility.GetLastRect().height;
-                        if (measured > 0 && !Mathf.Approximately(settingsContentHeight, measured))
-                        {
-                            settingsContentHeight = measured;
-                            Repaint();
                         }
                     }
                 }
@@ -473,7 +468,6 @@ namespace ShapeForge
         }
 
         private Vector2 settingsScroll;
-        private float settingsContentHeight = 245;
         private readonly GUIStyle settingsPadding = new() { padding = new RectOffset(12, 12, 10, 10) };
 
         private void DrawSettingsBody(float width)
@@ -547,96 +541,46 @@ namespace ShapeForge
                 if (!EditableFrame)
                     GUILayout.Label("Inspection only at this weight.", EditorStyles.wordWrappedMiniLabel, GUILayout.MinWidth(0));
             }
-            using (new EditorGUI.DisabledScope(PreviewingPatch))
-                DrawToolButton(Tool.Inspect, "Select Cloth", "Pick cloth in Scene View without applying an edit.");
-
         }
 
         private void HandleEditKeys()
         {
             var input = Event.current;
-            if (input.type == EventType.KeyDown && input.keyCode == KeyCode.Escape)
+            if (input.type != EventType.KeyDown) return;
+            if (input.keyCode == KeyCode.Escape)
             {
                 if (PreviewingPatch) CancelPatchPreview();
-                else if (strokePiece != null) CancelStroke();
-                else if (straighten) ClearSpan();
-                else { HandleBoxShortcut(); return; }
-                input.Use();
-            }
-            if (PreviewingPatch) return;
-            HandleHistoryShortcut();
-            HandleBoxShortcut();
-            HandleSpanShortcut();
-        }
-        private void LastControlHelp(string tip) => SetControlHelp(GUILayoutUtility.GetLastRect(), tip);
-
-        private void SetControlHelp(Rect rect, string tip)
-        {
-            if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(tip) && rect.Contains(Event.current.mousePosition))
-                controlHelp = tip;
-        }
-
-        private void DrawToolControls(float width)
-        {
-            int selectedCount = ScopeSelectionCount;
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(ScopeName, EditorStyles.miniBoldLabel);
-                GUILayout.FlexibleSpace();
-                if (selectedCount > 0)
+                else if (resizing)
                 {
-                    GUILayout.Label($"{selectedCount} selected", EditorStyles.miniLabel);
-                    if (!PreviewingPatch && OverlayButton(new GUIContent("Clear", "Clear vertex selection."))) ClearScopedSelection();
+                    SetBrushPixels(SceneRect, resizeFrom);
+                    resizing = false;
                 }
-            }
-            if (PreviewingPatch)
-            {
-                DrawPatchControls();
+                else if (Busy) CancelStroke();
+                else if (spanPiece != null) ClearSpan();
+                else if (boxDragging || paintSelecting) CancelBox();
+                else if (ScopeSelectionCount > 0) ClearScopedSelection();
+                else return;
+                input.Use();
+                Repaint();
                 return;
             }
-            if (tool is Tool.Restore or Tool.Relax)
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    DrawToolButton(Tool.Relax, "Relax", "Even out vertex spacing.");
-                    DrawToolButton(Tool.Restore, "Restore Brush", "Recover the generated fit or original cloth shape.");
-                }
-            if (tool == Tool.Clipping) DrawClippingActions();
-            if (sculpt)
+            if (PreviewingPatch || EditorGUIUtility.editingTextField || Busy) return;
+            HandleHistoryShortcut();
+            HandleSpanShortcut();
+            if (input.type == EventType.Used || input.control || input.command || input.alt || input.shift) return;
+            if (input.keyCode == KeyCode.B) SelectTool(tool == Tool.Vertices ? Tool.Inspect : Tool.Vertices);
+            else if (input.keyCode == KeyCode.F && (sculpt || boxMode && paintSelect))
             {
-                DrawBrushSettings();
-                using (new EditorGUILayout.HorizontalScope()) DrawMirror();
-                if (SurfaceBrush) DrawSurfaceBrushSettings(width);
+                resizing = !resizing;
+                resizeMouse = hoverMouse;
+                resizeFrom = BrushPixels(SceneRect);
             }
-            if (tool == Tool.Vertices)
-            {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (OverlayButton(new GUIContent("Straighten Span", "Pick each attachment and the middle of the cloth strip."), straighten))
-                    {
-                        SetVertexMode(!straighten);
-                        GUIUtility.ExitGUI();
-                    }
-                    DrawVertexSize();
-                    if (!straighten) showAllVertices = EditorGUILayout.ToggleLeft("Show all vertices", showAllVertices, GUILayout.Width(118));
-                }
-                if (straighten)
-                    DrawSpanSettings();
-                using (new EditorGUI.DisabledScope(!EditableFrame || selectedCount == 0 || strokePiece != null))
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (OverlayButton(new GUIContent("Lock Transfer", "Keep selected vertices at their original positions."))) foreach (var piece in ScopedCloth()) if (piece.SelectionCount > 0) SetSelectionProtection(piece, true);
-                    if (OverlayButton(new GUIContent("Unlock Transfer", "Allow transfer on selected vertices."))) foreach (var piece in ScopedCloth()) if (piece.SelectionCount > 0) SetSelectionProtection(piece, false);
-                }
-            }
-            if (tool == Tool.Clipping && !clippingBrush && crossings.Count > 0)
-            {
-                DrawPatchControls();
-            }
-            if (tool == Tool.Vertices || sculpt)
-                using (new EditorGUILayout.HorizontalScope()) DrawVisibility();
-            EditorGUILayout.LabelField(controlHelp ?? ToolHint(), EditorStyles.wordWrappedMiniLabel);
+            else return;
+            input.Use();
+            Repaint();
         }
 
+        private Rect SceneRect => new(0, 0, EditCamera.pixelWidth / EditorGUIUtility.pixelsPerPoint, EditCamera.pixelHeight / EditorGUIUtility.pixelsPerPoint);
         private static void DrawOutline(Rect rect, Color color)
         {
             EditorGUI.DrawRect(new Rect(rect.x, rect.y, rect.width, 1), color);
@@ -654,18 +598,6 @@ namespace ShapeForge
 
         private static void ToolbarLabel(string text, float width) =>
             GUILayout.Label(text, EditorStyles.whiteMiniLabel, GUILayout.Width(width), GUILayout.Height(ControlHeight));
-
-        private string ToolHint()
-        {
-            if (!EditableFrame && (sculpt || straighten)) return "Choose an authored frame to edit.";
-            if (sculpt) return BrushHint();
-            if (straighten) return spanPiece == null ? "Click the first attachment point." :
-                !spanHasMiddle ? "Click the middle of the strip." :
-                !spanHasEnd ? "Click the other attachment point." : "Adjust width and strength, then apply.";
-            if (boxMode) return ScopeSelectionCount > 0 ? "Drag a Move handle to reposition that cloth patch." : "Click or box-select. Shift adds, Ctrl or Cmd removes.";
-            if (tool == Tool.Clipping) return "Scan the cloth in scope against the body and visible cloth pieces.";
-            return "Click a visible cloth piece to select it. Choose a tool to edit.";
-        }
 
         private void DrawPatchControls()
         {
@@ -722,13 +654,6 @@ namespace ShapeForge
             }
         }
 
-        private void DrawVertexSize()
-        {
-            GUILayout.Label("Vertex size", EditorStyles.whiteMiniLabel, GUILayout.Width(64));
-            vertexSize = EditorGUILayout.Slider(vertexSize, 2, 10, GUILayout.Width(106));
-            LastControlHelp("Set the displayed size of vertex markers.");
-        }
-
         private enum ButtonStyle { Standard, Primary, Row }
 
         private bool OverlayButton(GUIContent content, bool active = false, params GUILayoutOption[] options) =>
@@ -768,14 +693,12 @@ namespace ShapeForge
             if (Event.current.type == EventType.Repaint)
             {
                 bool hover = GUI.enabled && button.Contains(Event.current.mousePosition);
-                var fill = primary ? new Color(.76f, .76f, .76f) : active ? new Color(.30f, .30f, .30f) : new Color(.21f, .21f, .21f);
+                var fill = primary ? new Color(.76f, .76f, .76f) : active ? ActiveFill : ButtonFill;
                 if (!GUI.enabled) fill = new Color(.125f, .125f, .135f);
                 else if (hover) fill = Color.Lerp(fill, Color.white, .075f);
-                EditorGUI.DrawRect(button, fill);
-                DrawOutline(button, active && GUI.enabled ? new Color(.58f, .58f, .58f) : RuleColor);
+                FillRounded(button, fill);
             }
-            SetControlHelp(button, content.tooltip);
-            bool clicked = GUI.Button(button, new GUIContent(content.text, content.image), floatingButton);
+            bool clicked = GUI.Button(button, content, floatingButton);
             floatingButton.normal.textColor = oldColor;
             floatingButton.hover.textColor = oldHover;
             floatingButton.active.textColor = oldActive;
@@ -805,222 +728,41 @@ namespace ShapeForge
         }
         private void DrawHistory()
         {
-            using (new EditorGUI.DisabledScope(brushUndo.Count == 0 || strokePiece != null))
+            using (new EditorGUI.DisabledScope(brushUndo.Count == 0 || Busy))
                 if (OverlayButton(new GUIContent("↶ Undo", "Undo the last preview edit (Ctrl+Z)."), false, GUILayout.Width(62)))
                     MoveHistory(brushUndo, brushRedo);
-            using (new EditorGUI.DisabledScope(brushRedo.Count == 0 || strokePiece != null))
+            using (new EditorGUI.DisabledScope(brushRedo.Count == 0 || Busy))
                 if (OverlayButton(new GUIContent("↷ Redo", "Redo the last preview edit (Ctrl+Y)."), false, GUILayout.Width(62)))
                     MoveHistory(brushRedo, brushUndo);
-        }
-
-        private void DrawEditTools()
-        {
-            DrawToolButton(Tool.Vertices, "◇ Vertex Control", "Select vertices, move a patch, or straighten a span.");
-            DrawToolButton(Tool.Sculpt, "✎ Sculpt", "Reshape cloth with a brush.");
-            DrawToolButton(Tool.Clipping, "⊙ Clipping", "Scan the cloth in scope or brush a local correction.");
-            bool cleanup = tool is Tool.Relax or Tool.Restore;
-            if (OverlayButton(new GUIContent("↺ Cleanup", "Relax or restore an edited area."), cleanup) && !cleanup)
-            {
-                SelectTool(cleanupTool);
-                GUIUtility.ExitGUI();
-            }
-        }
-
-        private void DrawToolButton(Tool next, string label, string hint)
-        {
-            if (OverlayButton(new GUIContent(label, hint), tool == next) && tool != next)
-            {
-                SelectTool(next);
-                GUIUtility.ExitGUI();
-            }
-        }
-
-        private void SelectTool(Tool next)
-        {
-            EndStroke();
-            CancelBox();
-            ClearSpan();
-            tool = next;
-            if (next is Tool.Restore or Tool.Relax) cleanupTool = next;
-            boxMode = next == Tool.Vertices;
-            straighten = false;
-            sculpt = next is Tool.Sculpt or Tool.Restore or Tool.Relax || (next == Tool.Clipping && clippingBrush);
-            brushMode = next switch
-            {
-                Tool.Restore => Brush.Restore,
-                Tool.Relax => Brush.Relax,
-                Tool.Clipping => Brush.ClearSkin,
-                _ => sculptBrush
-            };
-            Repaint();
-            if (sceneEditing) editView.Repaint();
-        }
-
-        private void SetVertexMode(bool span)
-        {
-            CancelBox();
-            ClearSpan();
-            straighten = span;
-            boxMode = !span;
-        }
-
-        private void DrawClippingActions()
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (OverlayButton(new GUIContent("Clipping Brush", "Manually lift fabric clear of its reference surface."), clippingBrush) && !clippingBrush)
-                    SetClippingMode(true);
-                if (OverlayButton(new GUIContent("Check Clipping", "Find clipping patches without editing the cloth."), !clippingBrush) && clippingBrush)
-                    SetClippingMode(false);
-            }
-            if (clippingBrush) return;
-            using (new EditorGUILayout.HorizontalScope())
-                if (!OverlayButton(new GUIContent(clippingWork == null ? $"Scan {ScopeName}" : "Cancel Scan",
-                    "Check the cloth in scope against the body and visible cloth pieces."), false, GUILayout.MaxWidth(350))) return;
-            if (clippingWork == null) CheckClipping();
-            else
-            {
-                ClearClipping();
-                status = null;
-            }
-        }
-
-        private void SetClippingMode(bool brush)
-        {
-            clippingBrush = brush;
-            SelectTool(Tool.Clipping);
-            GUIUtility.ExitGUI();
         }
 
         private void DrawSpanSettings()
         {
             EditorGUI.BeginChangeCheck();
-            spanWidthMm = EditorGUILayout.Slider("Strip half-width (mm)", spanWidthMm, 1f, 40f);
+            spanWidthMm = EditorGUILayout.Slider(new GUIContent("Width (mm)", "How wide the strap is. Widen it until the whole strap is marked."), spanWidthMm, 1f, 40f);
             if (EditorGUI.EndChangeCheck() && spanHasEnd) RefreshSpan();
             EditorGUI.BeginChangeCheck();
-            spanStrength = EditorGUILayout.Slider("Span strength", spanStrength, 0f, 1f);
+            spanStrength = EditorGUILayout.Slider(new GUIContent("Strength", "How straight the strap becomes."), spanStrength, 0f, 1f);
             if (EditorGUI.EndChangeCheck() && editView) editView.Repaint();
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(!EditableFrame || spanOffsets == null || spanStrength <= 0))
-                    if (OverlayButton(new GUIContent("Apply", "Apply the selected span (Enter)."))) ApplySpan();
-                if (OverlayButton(new GUIContent("Reset", "Clear the three anchors (Escape)."))) ClearSpan();
+                    if (OverlayButton(new GUIContent("Straighten", "Straighten the marked strap (Enter)."))) ApplySpan();
+                if (OverlayButton(new GUIContent("Start Over", "Clear the three points (Esc)."))) ClearSpan();
             }
         }
 
-        private void DrawBrushSettings()
-        {
-            if (tool == Tool.Sculpt)
-            {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    ToolbarLabel("Brush", 60);
-                    if (ToolbarButton(new GUIContent($"{BrushLabel()} ▾"), false, ButtonStyle.Standard, out var button, GUILayout.MinWidth(145)))
-                    {
-                        var menu = new GenericMenu();
-                        for (int index = 0; index < SculptBrushes.Length; index++)
-                        {
-                            var brush = SculptBrushes[index];
-                            string path = index < 3 ? SculptBrushNames[index] : $"Advanced/{SculptBrushNames[index]}";
-                            menu.AddItem(new GUIContent(path), brush == sculptBrush, () =>
-                            {
-                                EndStroke();
-                                brushMode = sculptBrush = brush;
-                                Repaint();
-                                if (sceneEditing) editView.Repaint();
-                            });
-                        }
-                        menu.DropDown(button);
-                    }
-                    LastControlHelp(BrushHint());
-                }
-                if (brushMode == Brush.Multiply)
-                    transferMultiplier = EditorGUILayout.Slider("Multiplier", transferMultiplier, .5f, 1.5f);
-            }
-            brushRadius = EditorGUILayout.Slider("Brush radius (mm)", brushRadius * 1000, size * 15, size * 500) / 1000;
-            LastControlHelp("Set the size of the brush. Shift-scroll in Scene View to resize it.");
-        }
-
-        private void DrawMirror()
-        {
-            ToolbarLabel("Mirror", 50);
-            DrawSymmetryToggle("X", "Mirror across the avatar’s centerline (X).", 1);
-            DrawSymmetryToggle("Y", "Mirror across the cloth’s vertical midpoint (Y).", 2);
-            DrawSymmetryToggle("Z", "Mirror across the cloth’s front/back midpoint (Z).", 4);
-        }
-
-        private void DrawSurfaceBrushSettings(float width)
-        {
-            bool wrapReference = brushMode == Brush.ClearSkin && width < 520;
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                ToolbarLabel("Strength", 51);
-                BrushStrength = EditorGUILayout.Slider(BrushStrength, .05f, 1f, GUILayout.Width(112));
-                if (brushMode == Brush.ClearSkin)
-                {
-                    ToolbarLabel("Gap (mm)", 53);
-                    brushGapMm = EditorGUILayout.Slider(brushGapMm, 0, 10, GUILayout.Width(105));
-                    if (!wrapReference) DrawClippingReference();
-                }
-                if (brushMode == Brush.Restore)
-                {
-                    restoreOriginal = EditorGUILayout.Popup(restoreOriginal ? 1 : 0,
-                        RestoreTargets, GUILayout.Width(160)) == 1;
-                    LastControlHelp("Recover the generated fit or the original fabric shape.");
-                }
-            }
-            if (wrapReference)
-                using (new EditorGUILayout.HorizontalScope()) DrawClippingReference();
-        }
-
-        private void DrawClippingReference()
-        {
-            ToolbarLabel("Against", 43);
-            var names = new List<string> { "Body" };
-            var indices = new List<int> { 0 };
-            for (int i = 1; i < pieces.Count; i++)
-            {
-                if (pieces[i] == ScopedPiece) continue;
-                names.Add(editableNames[i - 1].text);
-                indices.Add(i);
-            }
-            int choice = EditorGUILayout.Popup(Mathf.Max(0, indices.IndexOf(brushReference)), names.ToArray(), GUILayout.Width(115));
-            if (choice >= 0) brushReference = indices[choice];
-            LastControlHelp("Reference surface for the clipping brush. Uses the body when brushing the reference cloth.");
-        }
-
-        private static readonly string[] RestoreTargets = { "Undo local edits", "Recover original shape" };
         private Piece BrushReference(Piece target) =>
             brushReference >= pieces.Count || pieces[brushReference] == target ? pieces[0] : pieces[brushReference];
 
-        private void DrawSymmetryToggle(string label, string help, int axis)
-        {
-            if (OverlayButton(new GUIContent(label, help), (symmetryAxes & axis) != 0))
-                symmetryAxes ^= axis;
-        }
-
-        private string BrushHint() => brushMode switch
-        {
-            Brush.PushOut => "Drag up to push along the fabric normal · Alt to pick through skin",
-            Brush.Smooth => "Drag to smooth the blendshape motion · Alt to pick through skin",
-            Brush.Multiply => "Set the multiplier, then click to scale motion inside the brush",
-            Brush.ElasticDeform => "Drag the fabric · Nearby vertices follow with a soft falloff",
-            Brush.Protect => "Click to protect vertices from transferred movement and corrections",
-            Brush.Unprotect => "Click protected vertices to restore their movement",
-            Brush.Restore => restoreOriginal ? "Brush to recover the original fabric shape in place." : "Brush over a correction to recover the generated fit.",
-            Brush.Relax => "Drag to even out vertex spacing while holding the cloth boundary",
-            Brush.ClearSkin => "Drag over a poke-through to lift fabric toward the selected surface gap",
-            _ => "Left-drag to grab · Alt-grab through skin · Shift-drag for depth · Scroll to resize"
-        };
-
-        private bool BrushThroughBody => hoverThroughBody || brushMode == Brush.ClearSkin;
+        private bool BrushThroughBody => xray || ActiveBrush == Brush.ClearSkin;
 
         private void DrawMeshPicker()
         {
             var picker = GUILayoutUtility.GetRect(108, ControlHeight, GUILayout.ExpandWidth(true));
             int selection = EditorGUI.Popup(new Rect(picker.x + 1, picker.y + 1, picker.width - 2, picker.height - 2), selectedMesh + 1, scopeNames) - 1;
             if (Event.current.type == EventType.Repaint) DrawOutline(picker, GUI.enabled ? new Color(.58f, .58f, .58f) : RuleColor);
-            SetControlHelp(picker, "Choose the cloth piece you want to edit. Other pieces stay visible for comparison.");
+            GUI.Label(picker, new GUIContent("", "Choose the cloth piece you want to edit. Other pieces stay visible for comparison."));
             if (selection != selectedMesh) SelectMesh(selection);
             using (new EditorGUI.DisabledScope(ScopedPiece == null))
                 if (OverlayButton(new GUIContent("Isolate", "Show the selected cloth and the body."), isolateMesh, GUILayout.Width(68)))
@@ -1057,27 +799,10 @@ namespace ShapeForge
 
         private bool IsVisible(Piece piece) =>
             piece.SceneVisible && (!isolateMesh || piece == pieces[0] || piece == ScopedPiece);
-        private void DrawVisibility()
-        {
-            EditorGUI.BeginChangeCheck();
-            cullBackfaces = EditorGUILayout.ToggleLeft("Cull backfaces", cullBackfaces, GUILayout.Width(115));
-            LastControlHelp("Skip vertices facing away from the camera.");
-            zTest = EditorGUILayout.ToggleLeft("Z-test", zTest, GUILayout.Width(64));
-            LastControlHelp("Skip vertices hidden by the body or another surface.");
-            if (EditorGUI.EndChangeCheck())
-            {
-                EndStroke();
-                ClearSpan();
-                InvalidateVertexVisibility();
-            }
-        }
-
         private void HandleHistoryShortcut()
         {
             var input = Event.current;
-            if (input.type != EventType.KeyDown || !(input.control || input.command) || input.alt ||
-                EditorGUIUtility.editingTextField || strokePiece != null)
-                return;
+            if (!(input.control || input.command) || input.alt) return;
             if (input.keyCode == KeyCode.Z && !input.shift)
                 MoveHistory(brushUndo, brushRedo);
             else if (input.keyCode == KeyCode.Y || (input.keyCode == KeyCode.Z && input.shift))
@@ -1090,11 +815,8 @@ namespace ShapeForge
         private void HandleSpanShortcut()
         {
             var input = Event.current;
-            if (boxMode || !straighten || input.type != EventType.KeyDown || EditorGUIUtility.editingTextField)
-                return;
-            if (input.keyCode == KeyCode.Escape)
-                ClearSpan();
-            else if ((input.keyCode == KeyCode.Return || input.keyCode == KeyCode.KeypadEnter) &&
+            if (!straighten) return;
+            if ((input.keyCode == KeyCode.Return || input.keyCode == KeyCode.KeypadEnter) &&
                 EditableFrame && spanOffsets != null && spanStrength > 0)
                 ApplySpan();
             else
@@ -1102,22 +824,28 @@ namespace ShapeForge
             input.Use();
         }
 
-        private void MoveHistory(Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask)> from,
-            Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask)> to)
+        // Moves one step of history. Linked entries changed together, so they also undo together.
+        private void MoveHistory(Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask, bool Linked)> from,
+            Stack<(Piece Piece, float Weight, Vector3[] Prior, bool[] Mask, bool Linked)> to)
         {
-            if (from.Count == 0)
-                return;
-            var (piece, frameWeight, prior, mask) = from.Pop();
-            weight = frameWeight;
-            if (prior == null)
+            if (from.Count == 0) return;
+            bool linked = false, more = true;
+            while (more)
             {
-                to.Push((piece, weight, null, piece.Protection));
-                ApplyProtection(piece, mask);
-            }
-            else
-            {
-                to.Push((piece, weight, CurrentMotion(piece), null));
-                ApplyDraft(piece, prior);
+                var (piece, frameWeight, prior, mask, together) = from.Pop();
+                weight = frameWeight;
+                if (prior == null)
+                {
+                    to.Push((piece, weight, null, piece.Protection, linked));
+                    ApplyProtection(piece, mask);
+                }
+                else
+                {
+                    to.Push((piece, weight, CurrentMotion(piece), null, linked));
+                    ApplyDraft(piece, prior);
+                }
+                linked = true;
+                more = together && from.Count > 0;
             }
             ClearSpan();
             unsavedEdits = brushUndo.Count > 0;
@@ -1127,22 +855,18 @@ namespace ShapeForge
 
         private void DrawSceneMarkers(Rect rect, bool overControls)
         {
-            if (!overControls && boxMode) DrawVertexDots(rect);
-            if (boxMode) DrawSelection(rect);
-            if (boxMode) DrawMoveHandle(rect);
-            if (!boxMode && (!overControls || strokePiece != null)) DrawFootprint(rect);
+            if (boxMode) DrawSelectionTools(rect, overControls);
+            if (!overControls || strokePiece != null) DrawBrush(rect);
             DrawSpan(rect);
-            if (!boxMode && !overControls) DrawPickCandidate(rect);
+            if (!overControls) DrawPickCandidate(rect);
 
             if (!showClipMarkers) return;
             for (int i = 0; i < crossings.Count; i++)
             {
                 var marker = crossings[i];
                 var point = EditCamera.WorldToViewportPoint(marker.Point);
-                float half = i == activePatch ? 5 : 3;
                 if (point.z > 0 && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1)
-                    EditorGUI.DrawRect(new Rect(rect.x + rect.width * point.x - half,
-                        rect.y + rect.height * (1 - point.y) - half, half * 2, half * 2), i == activePatch ? Color.yellow : marker.Color);
+                    DrawDot(ScreenPoint(rect, point), i == activePatch ? 5 : 3, i == activePatch ? Color.yellow : marker.Color);
             }
         }
         private void Navigate(Rect rect, bool overControls)
@@ -1150,90 +874,130 @@ namespace ShapeForge
             int control = GUIUtility.GetControlID(FocusType.Passive, rect);
             var input = Event.current;
             if (input.isMouse) hoverMouse = input.mousePosition;
-            if (input.isMouse || input.isKey) hoverThroughBody = input.alt && (!boxMode || input.shift || boxDragging);
+            if (strokePiece == null)
+            {
+                smoothHeld = input.shift && !input.alt && (tool is Tool.Sculpt or Tool.Clipping);
+                invertHeld = input.control || input.command;
+            }
             if (input.type == EventType.Layout) HandleUtility.AddDefaultControl(control);
-            if (overControls && strokePiece == null && !boxDragging) return;
+            if (resizing)
+            {
+                ResizeBrush(rect, input);
+                return;
+            }
+            bool active = Busy || boxDragging || paintSelecting;
+            if (overControls && !active) return;
             // Leave Unity’s camera gestures with the Scene View.
-            if (input.alt && input.button == 0 && strokePiece == null && !input.shift && !boxDragging) return;
+            if (input.alt && input.button == 0 && !active) return;
+            bool hot = GUIUtility.hotControl == control;
             switch (input.GetTypeForControl(control))
             {
-                case EventType.MouseDown when tool == Tool.Inspect && !PreviewingPatch && input.button == 0 && GUIUtility.hotControl == 0 && rect.Contains(input.mousePosition):
-                    int mesh = PickOutfit(SceneRay(rect, input.mousePosition));
-                    if (mesh != selectedMesh) SelectMesh(mesh);
-                    input.Use();
-                    break;
-                case EventType.MouseDown when !PreviewingPatch && boxMode && input.button == 0 && GUIUtility.hotControl == 0 && rect.Contains(input.mousePosition):
-                    if (BeginMoveSelection(rect, input, control)) break;
-                    boxDragging = true;
-                    boxControl = control;
-                    boxStart = boxEnd = input.mousePosition;
-                    GUIUtility.hotControl = control;
-                    input.Use();
-                    Repaint();
-                    break;
-                case EventType.MouseDrag when boxDragging && GUIUtility.hotControl == control:
-                    boxEnd = input.mousePosition;
-                    input.Use();
-                    Repaint();
-                    break;
-                case EventType.MouseUp when boxDragging && input.button == 0 && GUIUtility.hotControl == control:
-                    boxEnd = input.mousePosition;
-                    SelectBox(rect, input.shift, input.control || input.command, hoverThroughBody);
-                    CancelBox();
-                    input.Use();
-                    Repaint();
-                    break;
-                case EventType.MouseMove when (sculpt || straighten || boxMode):
-                    hoverMouse = input.mousePosition;
-                    Repaint();
-                    break;
-                case EventType.ScrollWheel when sculpt && EditableFrame && (input.shift || strokePiece != null) && rect.Contains(input.mousePosition):
-                    brushRadius = Mathf.Clamp(brushRadius * Mathf.Exp(-input.delta.y * .08f), size * .015f, size * .5f);
-                    if (strokeMoved && !PaintBrush)
-                        QueueDrag(rect, strokeCurrent, strokeInDepth);
-                    input.Use();
-                    Repaint();
-                    break;
-                case EventType.MouseDown when !PreviewingPatch && input.button == 0 && GUIUtility.hotControl == 0 && rect.Contains(input.mousePosition) &&
-                    straighten && EditableFrame:
-                    SelectSpan(rect, input.mousePosition);
-                    input.Use();
-                    break;
-                case EventType.MouseDown when !PreviewingPatch && input.button == 0 && GUIUtility.hotControl == 0 && rect.Contains(input.mousePosition) &&
-                    sculpt && EditableFrame:
-                    if (BeginStroke(rect, input.mousePosition, input.alt || brushMode == Brush.ClearSkin))
-                    {
-                        strokeControl = control;
-                        GUIUtility.hotControl = control;
-                        if (PaintBrush)
-                        {
-                            lastStampPosition = input.mousePosition;
-                            StampBrush();
-                        }
-                    }
-                    input.Use();
-                    break;
                 case EventType.MouseDown when input.button == 0 && GUIUtility.hotControl == 0 && rect.Contains(input.mousePosition):
+                    if (!PreviewingPatch) Press(rect, input, control);
                     input.Use();
                     break;
-                case EventType.MouseDrag when strokePiece != null && GUIUtility.hotControl == control:
+                case EventType.MouseDrag when hot && boxDragging:
+                    boxEnd = input.mousePosition;
+                    input.Use();
+                    Repaint();
+                    break;
+                case EventType.MouseDrag when hot && paintSelecting:
+                    PaintSelection(rect, input.mousePosition, input.control || input.command);
+                    input.Use();
+                    Repaint();
+                    break;
+                case EventType.MouseDrag when hot && Busy:
                     if (!movingSelection && PaintBrush)
                     {
                         stampQueued = true;
                         stampViewport = rect;
                         stampPosition = input.mousePosition;
-                        stampThroughBody = input.alt || brushMode == Brush.ClearSkin;
                     }
-                    else
-                        QueueDrag(rect, input.mousePosition, input.shift);
+                    // A few pixels of play keep a click from nudging the cloth.
+                    else if (strokeMoved || !movingSelection || (input.mousePosition - strokeMouse).sqrMagnitude > 9)
+                        QueueDrag(rect, input.mousePosition);
                     input.Use();
                     break;
-                case EventType.MouseUp when input.button == 0 && strokePiece != null && GUIUtility.hotControl == control:
+                case EventType.MouseUp when hot && input.button == 0:
+                    if (boxDragging)
+                    {
+                        boxEnd = input.mousePosition;
+                        SelectBox(rect, input.shift, input.control || input.command);
+                    }
+                    CancelBox();
                     GUIUtility.hotControl = 0;
-                    EndStroke();
+                    if (Busy) EndStroke();
                     input.Use();
+                    Repaint();
+                    break;
+                case EventType.MouseMove when tool != Tool.Inspect:
+                    Repaint();
+                    break;
+                case EventType.ScrollWheel when input.shift && rect.Contains(input.mousePosition) && (sculpt || boxMode && paintSelect):
+                    // Shift turns the wheel sideways on some systems.
+                    float turn = Mathf.Abs(input.delta.y) > Mathf.Abs(input.delta.x) ? input.delta.y : input.delta.x;
+                    SetBrushPixels(rect, BrushPixels(rect) * Mathf.Exp(-turn * .08f));
+                    if (strokeMoved && !PaintBrush) QueueDrag(rect, strokeCurrent);
+                    input.Use();
+                    Repaint();
                     break;
             }
+        }
+
+        private void Press(Rect rect, Event input, int control)
+        {
+            if (tool == Tool.Inspect)
+            {
+                int mesh = PickOutfit(SceneRay(rect, input.mousePosition));
+                if (mesh != selectedMesh) SelectMesh(mesh);
+            }
+            else if (boxMode)
+            {
+                if (BeginMoveSelection(rect, input, control)) return;
+                GUIUtility.hotControl = boxControl = control;
+                if (paintSelect)
+                {
+                    paintSelecting = true;
+                    PaintSelection(rect, input.mousePosition, input.control || input.command);
+                }
+                else
+                {
+                    boxDragging = true;
+                    boxStart = boxEnd = input.mousePosition;
+                }
+                Repaint();
+            }
+            else if (!EditableFrame) return;
+            else if (straighten) SelectSpan(rect, input.mousePosition);
+            else if (BeginStroke(rect, input.mousePosition))
+            {
+                GUIUtility.hotControl = strokeControl = control;
+                if (PaintBrush) StampBrush();
+            }
+        }
+
+        private float BrushPixels(Rect rect) => boxMode ? selectRadius :
+            brushRadius / UnitsPerPixel(EditCamera.WorldToViewportPoint(focus).z, rect.height);
+
+        private void SetBrushPixels(Rect rect, float pixels)
+        {
+            if (boxMode) selectRadius = Mathf.Clamp(pixels, 6, 200);
+            else brushRadius = Mathf.Clamp(pixels * UnitsPerPixel(EditCamera.WorldToViewportPoint(focus).z, rect.height), size * .015f, size * .5f);
+        }
+
+        // F, then move the mouse: the ring stays in place and grows to the right until a click.
+        private void ResizeBrush(Rect rect, Event input)
+        {
+            if (input.type == EventType.MouseMove || input.type == EventType.MouseDrag)
+                SetBrushPixels(rect, resizeFrom + input.mousePosition.x - resizeMouse.x);
+            else if (input.type == EventType.MouseDown)
+            {
+                if (input.button != 0) SetBrushPixels(rect, resizeFrom);
+                resizing = false;
+            }
+            else return;
+            input.Use();
+            Repaint();
         }
 
         private void Update()
@@ -1246,7 +1010,7 @@ namespace ShapeForge
                     Repaint();
                     return;
                 }
-                if (strokePiece != null && EditorWindow.focusedWindow != editView && EditorWindow.focusedWindow != host) CancelStroke();
+                if (Busy && EditorWindow.focusedWindow != editView && EditorWindow.focusedWindow != host) CancelStroke();
                 double now = EditorApplication.timeSinceStartup;
                 if (meshPulseStarted >= 0 && now - lastScenePulse >= 1.0 / 30)
                 {
@@ -1261,128 +1025,22 @@ namespace ShapeForge
                 ApplyQueuedStamp();
                 nextDragUpdate = EditorApplication.timeSinceStartup + 1.0 / 24;
             }
-            if (pendingDrag && strokePiece != null && EditorApplication.timeSinceStartup >= nextDragUpdate)
+            if (pendingDrag && Busy && EditorApplication.timeSinceStartup >= nextDragUpdate)
             {
                 pendingDrag = false;
-                ApplyDraft(strokePiece, EvaluateDrag());
+                if (movingSelection) UpdateMove();
+                else ApplyDraft(strokePiece, EvaluateDrag());
                 nextDragUpdate = EditorApplication.timeSinceStartup + 1.0 / 30;
             }
         }
-        private void HandleBoxShortcut()
-        {
-            var input = Event.current;
-            if (input.type != EventType.KeyDown || EditorGUIUtility.editingTextField || input.control || input.command || input.alt)
-                return;
-            if (input.keyCode == KeyCode.B)
-                SelectTool(tool == Tool.Vertices ? Tool.Inspect : Tool.Vertices);
-            else if (input.keyCode == KeyCode.Escape && (boxMode || boxDragging || ScopeSelectionCount > 0))
-            {
-                if (!boxDragging) ClearScopedSelection();
-                CancelBox();
-            }
-            else return;
-            input.Use();
-            Repaint();
-        }
-
         private void CancelBox()
         {
-            if (boxDragging && GUIUtility.hotControl == boxControl) GUIUtility.hotControl = 0;
-            boxDragging = false;
+            if ((boxDragging || paintSelecting) && GUIUtility.hotControl == boxControl) GUIUtility.hotControl = 0;
+            boxDragging = paintSelecting = false;
         }
 
         private Rect BoxRect => Rect.MinMaxRect(Mathf.Min(boxStart.x, boxEnd.x), Mathf.Min(boxStart.y, boxEnd.y),
             Mathf.Max(boxStart.x, boxEnd.x), Mathf.Max(boxStart.y, boxEnd.y));
-
-        private void SelectBox(Rect viewport, bool add, bool subtract, bool through)
-        {
-            if (!add && !subtract) ClearScopedSelection();
-            var box = BoxRect;
-            bool single = (boxEnd - boxStart).sqrMagnitude < 16;
-            Piece nearestPiece = null;
-            int nearest = -1;
-            float best = Mathf.Pow(Mathf.Max(7, vertexSize + 3), 2);
-            foreach (var piece in ScopedCloth())
-            {
-                if (piece.BrushWeld == null) BuildBrushGraph(piece);
-                var selection = piece.Selection ?? new bool[piece.World.Length];
-                for (int i = 0; i < piece.World.Length; i++)
-                {
-                    var point = EditCamera.WorldToViewportPoint(piece.World[i]);
-                    var screen = ScreenPoint(viewport, point);
-                    if (point.z <= 0 || !viewport.Contains(screen)) continue;
-                    if (single)
-                    {
-                        float distance = (screen - boxEnd).sqrMagnitude;
-                        if (distance >= best || (!through && !VertexVisible(piece, i))) continue;
-                        best = distance;
-                        nearest = piece.BrushWeld[i];
-                        nearestPiece = piece;
-                    }
-                    else if (box.Contains(screen) && (through || VertexVisible(piece, i)))
-                        selection[piece.BrushWeld[i]] = !subtract;
-                }
-                if (!single) UpdateSelection(piece, selection);
-            }
-            if (nearestPiece != null)
-            {
-                var selection = nearestPiece.Selection ?? new bool[nearestPiece.World.Length];
-                selection[nearest] = !subtract;
-                UpdateSelection(nearestPiece, selection);
-            }
-        }
-
-        private static void UpdateSelection(Piece piece, bool[] selection)
-        {
-            var vertices = new List<int>();
-            for (int i = 0; i < selection.Length; i++)
-                if (selection[i]) vertices.Add(i);
-            piece.SelectedVertices = vertices.ToArray();
-            piece.SelectionCount = vertices.Count;
-            piece.Selection = vertices.Count == 0 ? null : selection;
-        }
-
-        private void ClearScopedSelection()
-        {
-            foreach (var piece in ScopedCloth())
-            {
-                piece.Selection = null;
-                piece.SelectionCount = 0;
-                piece.SelectedVertices = Array.Empty<int>();
-            }
-        }
-
-        private void DrawSelection(Rect viewport)
-        {
-            foreach (var piece in ScopedCloth())
-                foreach (int i in piece.SelectedVertices)
-                {
-                    var point = EditCamera.WorldToViewportPoint(piece.World[i]);
-                    var screen = ScreenPoint(viewport, point);
-                    if (point.z <= 0 || !viewport.Contains(screen) || (!hoverThroughBody && !VertexVisible(piece, i))) continue;
-                    DrawVertex(screen, piece.Protection != null && piece.Protection[i] ? Color.green : new Color(.30f, .76f, 1f, .9f));
-                }
-            if (boxDragging)
-            {
-                var box = BoxRect;
-                box.xMin = Mathf.Max(box.xMin, viewport.xMin);
-                box.yMin = Mathf.Max(box.yMin, viewport.yMin);
-                box.xMax = Mathf.Min(box.xMax, viewport.xMax);
-                box.yMax = Mathf.Min(box.yMax, viewport.yMax);
-                if (box.width > 0 && box.height > 0)
-                {
-                    EditorGUI.DrawRect(box, new Color(.30f, .76f, 1f, .18f));
-                    var border = new Color(.30f, .76f, 1f);
-                    EditorGUI.DrawRect(new Rect(box.x, box.y, box.width, 1), border);
-                    EditorGUI.DrawRect(new Rect(box.x, box.yMax - 1, box.width, 1), border);
-                    EditorGUI.DrawRect(new Rect(box.x, box.y, 1, box.height), border);
-                    EditorGUI.DrawRect(new Rect(box.xMax - 1, box.y, 1, box.height), border);
-                }
-            }
-        }
-
-        private static bool InSelection(Piece piece, int vertex) =>
-            piece.Selection == null || piece.Selection[piece.BrushWeld[vertex]];
 
         private Piece Pick(Rect rect, Vector2 mouse, out Vector3 center, out (int A, int B, int C) face, bool throughBody = false)
         {
@@ -1394,13 +1052,13 @@ namespace ShapeForge
             foreach (var piece in ScopedCloth())
             {
                 var surface = PickSurface(piece);
-                float winding = cullBackfaces ? Mathf.Sign(piece.Renderer.localToWorldMatrix.determinant) : 0;
+                float winding = !xray ? Mathf.Sign(piece.Renderer.localToWorldMatrix.determinant) : 0;
                 if (surface == null || !surface.Raycast(ray, nearest, winding, out var hit, out float distance)) continue;
                 nearest = distance;
                 picked = piece;
                 face = (hit.A, hit.B, hit.C);
             }
-            if (picked == null || (zTest && IsOccluded(ray, nearest, throughBody))) return null;
+            if (picked == null || (!xray && IsOccluded(ray, nearest, throughBody))) return null;
             center = ray.GetPoint(nearest);
             return picked;
         }
@@ -1440,7 +1098,7 @@ namespace ShapeForge
 
         private bool VertexVisible(Piece piece, int vertex, bool throughBody = false)
         {
-            if (!cullBackfaces && !zTest)
+            if (xray)
                 return true;
             var camera = EditCamera;
             var origin = camera.transform.position;
@@ -1472,9 +1130,9 @@ namespace ShapeForge
                     offset = Vector3.Project(offset, camera.transform.forward);
                     rayOrigin = piece.World[vertex] - offset;
                 }
-                bool facing = !cullBackfaces || vertex >= piece.WorldNormals.Length ||
+                bool facing = vertex >= piece.WorldNormals.Length ||
                     Vector3.Dot(piece.WorldNormals[vertex], offset) <= 0;
-                bool visible = facing && (!zTest || !IsOccluded(new Ray(rayOrigin, offset.normalized), offset.magnitude, throughBody));
+                bool visible = facing && !IsOccluded(new Ray(rayOrigin, offset.normalized), offset.magnitude, throughBody);
                 piece.Visibility[vertex] = visible ? (sbyte)1 : (sbyte)-1;
             }
             return piece.Visibility[vertex] > 0;
@@ -1482,16 +1140,12 @@ namespace ShapeForge
 
         private void DrawPickCandidate(Rect rect)
         {
-            if ((!sculpt && !straighten) || !EditableFrame || strokePiece != null ||
-                !rect.Contains(hoverMouse))
+            if (!straighten || !EditableFrame || !rect.Contains(hoverMouse))
                 return;
-            if (sculpt || Pick(rect, hoverMouse, out var center, out _, false) == null)
+            if (Pick(rect, hoverMouse, out var center, out _) == null)
                 return;
             var point = EditCamera.WorldToViewportPoint(center);
-            float x = rect.x + rect.width * point.x;
-            float y = rect.y + rect.height * (1 - point.y);
-            EditorGUI.DrawRect(new Rect(x - 5, y - 1, 10, 2), Color.white);
-            EditorGUI.DrawRect(new Rect(x - 1, y - 5, 2, 10), Color.white);
+            DrawDot(ScreenPoint(rect, point), 4, Color.white);
         }
 
         private void SelectSpan(Rect rect, Vector2 mouse)
@@ -1535,7 +1189,7 @@ namespace ShapeForge
                 for (int i = 0; i < spanOffsets.Length; i++)
                     if (!InSelection(spanPiece, i) || (spanPiece.Protection != null && spanPiece.Protection[i]))
                         spanOffsets[i] = Vector3.zero;
-            status = spanOffsets == null ? "No connected strip joins the anchors. Widen the strip or reset and re-pick." : null;
+            status = spanOffsets == null ? "These points are not on one connected strap. Widen it or start over." : null;
             if (editView) editView.Repaint();
         }
 
@@ -1642,22 +1296,21 @@ namespace ShapeForge
         {
             if (!straighten || spanPiece == null || !EditableFrame)
                 return;
-            Mark(spanStart, 8);
-            if (spanHasMiddle) Mark(spanMiddle, 8);
+            Mark(spanStart, 5);
+            if (spanHasMiddle) Mark(spanMiddle, 5);
             if (!spanHasEnd) return;
-            Mark(spanEnd, 8);
+            Mark(spanEnd, 5);
             DrawAnchorGuide(rect);
             if (spanOffsets == null) return;
             for (int i = 0; i < spanOffsets.Length; i++)
                 if (spanOffsets[i].sqrMagnitude > 1e-14f)
-                    Mark(spanPiece.World[i] + spanOffsets[i] * spanStrength, (int)vertexSize);
+                    Mark(spanPiece.World[i] + spanOffsets[i] * spanStrength, 1.5f);
 
-            void Mark(Vector3 world, int size)
+            void Mark(Vector3 world, float radius)
             {
                 var screen = EditCamera.WorldToViewportPoint(world);
                 if (screen.z > 0 && screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1)
-                    EditorGUI.DrawRect(new Rect(rect.x + rect.width * screen.x - size * .5f,
-                        rect.y + rect.height * (1 - screen.y) - size * .5f, size, size), Color.yellow);
+                    DrawDot(ScreenPoint(rect, screen), radius, SelectedColor);
             }
         }
 
@@ -1683,7 +1336,7 @@ namespace ShapeForge
             for (int i = 0; i < motion.Length; i++)
                 if (InSelection(piece, i) && (piece.Protection == null || !piece.Protection[i]))
                     motion[i] += inverse.MultiplyVector(spanOffsets[i]) * spanStrength;
-            brushUndo.Push((piece, weight, previous, null));
+            brushUndo.Push((piece, weight, previous, null, false));
             brushRedo.Clear();
             ApplyDraft(piece, motion);
             ClearSpan();
@@ -1698,27 +1351,23 @@ namespace ShapeForge
             if (editView) editView.Repaint();
         }
 
-        private bool BeginStroke(Rect rect, Vector2 mouse, bool throughBody)
+        private bool BeginStroke(Rect rect, Vector2 mouse)
         {
-            var piece = Pick(rect, mouse, out var center, out var face, throughBody);
+            var piece = Pick(rect, mouse, out var center, out var face, BrushThroughBody);
             if (piece == null)
                 return false;
 
             CaptureStroke(piece);
-            if (brushMode == Brush.Multiply) strokeFalloff = new float[strokeStart.Length];
-            strokeThroughBody = throughBody;
+            if (ActiveBrush == Brush.Multiply) strokeFalloff = new float[strokeStart.Length];
             strokeNormals = piece.WorldNormals;
-            if (brushMode == Brush.Smooth)
-                strokeSmooth = SmoothMotion(piece, strokeStart);
-            strokeMouse = mouse;
+            strokeMouse = strokeCurrent = lastStampPosition = mouse;
+            dragHeight = rect.height;
             strokeDepth = EditCamera.WorldToViewportPoint(center).z;
-            strokeCenter = center;
-            PrepareBrushFootprint(piece, center, face, throughBody, PaintBrush ? brushRadius : size * .5f);
+            PrepareBrushFootprint(piece, center, face, PaintBrush ? brushRadius : size * .5f);
             return true;
         }
 
-        private void PrepareBrushFootprint(Piece piece, Vector3 center, (int A, int B, int C) face,
-            bool throughBody, float reach)
+        private void PrepareBrushFootprint(Piece piece, Vector3 center, (int A, int B, int C) face, float reach)
         {
             strokeCenter = center;
             strokeFace = face;
@@ -1732,7 +1381,7 @@ namespace ShapeForge
                 foreach (var brush in strokeBrushes)
                 {
                     if (float.IsPositiveInfinity(brush.Distances[i])) continue;
-                    if (brush.Sign != Vector3.one || VertexVisible(piece, i, throughBody))
+                    if (brush.Sign != Vector3.one || VertexVisible(piece, i, BrushThroughBody))
                     {
                         strokeVisible[i] = true;
                         break;
@@ -1745,128 +1394,35 @@ namespace ShapeForge
         {
             stampQueued = false;
             if ((stampPosition - lastStampPosition).sqrMagnitude < 9) return;
-            var piece = Pick(stampViewport, stampPosition, out var center, out var face, stampThroughBody);
+            var piece = Pick(stampViewport, stampPosition, out var center, out var face, BrushThroughBody);
             if (piece != strokePiece) return;
             lastStampPosition = stampPosition;
-            strokeThroughBody = stampThroughBody;
-            PrepareBrushFootprint(piece, center, face, stampThroughBody, brushRadius);
+            PrepareBrushFootprint(piece, center, face, brushRadius);
             StampBrush();
         }
 
-        private void DrawVertexDots(Rect rect)
-        {
-            if (!showAllVertices && !boxDragging)
-            {
-                if (ScopeSelectionCount > 0 || !rect.Contains(hoverMouse)) return;
-                var piece = Pick(rect, hoverMouse, out _, out var face, hoverThroughBody);
-                if (piece == null) return;
-                DrawCandidate(piece, face.A, rect);
-                DrawCandidate(piece, face.B, rect);
-                DrawCandidate(piece, face.C, rect);
-                return;
-            }
-            var region = boxDragging && !showAllVertices ? BoxRect : rect;
-            foreach (var piece in ScopedCloth())
-                for (int i = 0; i < piece.World.Length; i++)
-                    DrawCandidate(piece, i, region);
-
-            void DrawCandidate(Piece piece, int index, Rect region)
-            {
-                if (piece.BrushWeld != null && piece.BrushWeld[index] != index ||
-                    piece.Selection != null && InSelection(piece, index)) return;
-                var point = EditCamera.WorldToViewportPoint(piece.World[index]);
-                var screen = ScreenPoint(rect, point);
-                if (point.z <= 0 || !region.Contains(screen) || (!hoverThroughBody && !VertexVisible(piece, index))) return;
-                DrawVertex(screen, new Color(.91f, .94f, 1f, .8f));
-            }
-        }
-
-        private void DrawVertex(Vector2 screen, Color color) =>
-            EditorGUI.DrawRect(new Rect(screen.x - vertexSize * .5f, screen.y - vertexSize * .5f, vertexSize, vertexSize), color);
-
-        private void DrawFootprint(Rect rect)
-        {
-            if (!sculpt || !EditableFrame)
-                return;
-
-            if (strokePiece == null && !rect.Contains(hoverMouse))
-                return;
-            var center = strokeCenter;
-            (int A, int B, int C) face = strokeFace;
-            bool throughBody = strokePiece != null ? strokeThroughBody : BrushThroughBody;
-            var piece = strokePiece ?? Pick(rect, hoverMouse, out center, out face, throughBody);
-            if (piece == null)
-                return;
-            var brushes = strokeBrushes ?? GetHoverBrushes(piece, center, face);
-
-            var screen = EditCamera.WorldToViewportPoint(center);
-            if (screen.z > 0)
-            {
-                var cursor = new Vector2(rect.x + rect.width * screen.x, rect.y + rect.height * (1 - screen.y));
-                float height = EditCamera.orthographic ? EditCamera.orthographicSize * 2 : 2f * screen.z * Mathf.Tan(EditCamera.fieldOfView * Mathf.Deg2Rad / 2);
-                float radius = brushRadius * rect.height / height;
-                GUI.BeginClip(rect);
-                Color original = Handles.color;
-                Handles.color = new Color(.2f, .65f, 1f, .9f);
-                var circle = new Vector3[49];
-                for (int i = 0; i < circle.Length; i++)
-                {
-                    float angle = i * (2f * Mathf.PI / (circle.Length - 1));
-                    circle[i] = cursor - rect.position + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
-                }
-                Handles.DrawAAPolyLine(2f, circle);
-                Handles.color = original;
-                GUI.EndClip();
-            }
-
-            if (brushMode == Brush.ClearSkin) DrawClippingArrow(rect, piece, center, face);
-            for (int i = 0; i < piece.World.Length; i++)
-            {
-                if (!InSelection(piece, i) || (piece.Protection != null && piece.Protection[i] && brushMode != Brush.Unprotect)) continue;
-                float distance = float.PositiveInfinity;
-                bool mirrored = false;
-                foreach (var brush in brushes)
-                {
-                    if (brush.Distances[i] >= distance) continue;
-                    distance = brush.Distances[i];
-                    mirrored = brush.Sign != Vector3.one;
-                }
-                if (distance >= brushRadius || (!mirrored && (strokePiece != null
-                    ? !strokeVisible[piece.BrushWeld[i]] : !VertexVisible(piece, piece.BrushWeld[i], throughBody))))
-                    continue;
-                var point = EditCamera.WorldToViewportPoint(piece.World[i]);
-                if (point.z <= 0 || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)
-                    continue;
-                float remaining = 1f - distance / brushRadius;
-                float influence = brushMode == Brush.ElasticDeform ? remaining * remaining * remaining * remaining * (5f - 4f * remaining) : Mathf.SmoothStep(0, 1, remaining);
-                float alpha = Mathf.Lerp(.14f, .92f, influence);
-                EditorGUI.DrawRect(new Rect(rect.x + rect.width * point.x - vertexSize * .5f,
-                    rect.y + rect.height * (1 - point.y) - vertexSize * .5f, vertexSize, vertexSize), mirrored ? new Color(1f, .65f, .22f, alpha) : new Color(.2f, .65f, 1f, alpha));
-            }
-        }
-
-        private List<(float[] Distances, Vector3 Sign)> GetHoverBrushes(Piece piece, Vector3 center, (int A, int B, int C) face)
+        private List<(float[] Distances, Vector3 Sign, Vector3 Center, (int A, int B, int C) Face)> GetHoverBrushes(Piece piece, Vector3 center, (int A, int B, int C) face)
         {
             if (hoverBrushes == null || hoverBrushPiece != piece || !hoverBrushCenter.Equals(center) ||
-                hoverBrushFace != face || hoverBrushRadius != brushRadius || hoverBrushAxes != symmetryAxes)
+                hoverBrushFace != face || hoverBrushRadius != brushRadius || hoverBrushMirror != mirror)
             {
                 hoverBrushes = BrushCopies(piece, center, face, brushRadius);
                 hoverBrushPiece = piece;
                 hoverBrushCenter = center;
                 hoverBrushFace = face;
                 hoverBrushRadius = brushRadius;
-                hoverBrushAxes = symmetryAxes;
+                hoverBrushMirror = mirror;
             }
             return hoverBrushes;
         }
 
         private Transform SymmetryFrame => GeneratorAssets.AvatarRoot(body) ?? body.transform.root;
 
-        private List<(float[] Distances, Vector3 Sign)> BrushCopies(Piece piece, Vector3 center,
+        private List<(float[] Distances, Vector3 Sign, Vector3 Center, (int A, int B, int C) Face)> BrushCopies(Piece piece, Vector3 center,
             (int A, int B, int C) face, float limit)
         {
-            var copies = new List<(float[], Vector3)> { (SurfaceDistances(piece, center, face, limit), Vector3.one) };
-            if (symmetryAxes == 0)
+            var copies = new List<(float[], Vector3, Vector3, (int, int, int))> { (SurfaceDistances(piece, center, face, limit), Vector3.one, center, face) };
+            if (!mirror)
                 return copies;
 
             piece.BrushRest ??= piece.Original.vertices;
@@ -1884,26 +1440,26 @@ namespace ShapeForge
             var localToAvatar = SymmetryFrame.worldToLocalMatrix * ShapeTransfer.MeshToWorld(piece.Renderer).ToWorld;
             var avatarToLocal = localToAvatar.inverse;
             var avatarPoint = localToAvatar.MultiplyPoint3x4(rest);
-            var meshCenter = localToAvatar.MultiplyPoint3x4(piece.Original.bounds.center);
-            // Left/right follows the avatar's centerline. The other planes bisect the garment.
-            var pivot = new Vector3(0, meshCenter.y, meshCenter.z);
+            // Left and right follow the avatar's centerline.
+            var sign = new Vector3(-1, 1, 1);
             float tolerance = piece.Original.bounds.size.magnitude * .025f;
-            for (int mask = 1; mask < 8; mask++)
-            {
-                if ((mask & symmetryAxes) != mask)
-                    continue;
-                var sign = new Vector3((mask & 1) == 0 ? 1 : -1, (mask & 2) == 0 ? 1 : -1, (mask & 4) == 0 ? 1 : -1);
-                var reflected = avatarToLocal.MultiplyPoint3x4(pivot + Vector3.Scale(avatarPoint - pivot, sign));
-                if (!piece.BrushSurface.FindClosest(reflected, tolerance, out var hit, out var coordinates, out _))
-                    continue;
-                var mirroredCenter = piece.World[hit.A] * coordinates.x + piece.World[hit.B] * coordinates.y +
-                    piece.World[hit.C] * coordinates.z;
-                copies.Add((SurfaceDistances(piece, mirroredCenter, (hit.A, hit.B, hit.C), limit), sign));
-            }
+            if (!piece.BrushSurface.FindClosest(avatarToLocal.MultiplyPoint3x4(Vector3.Scale(avatarPoint, sign)), tolerance, out var hit, out var coordinates, out _))
+                return copies;
+            var mirroredCenter = piece.World[hit.A] * coordinates.x + piece.World[hit.B] * coordinates.y + piece.World[hit.C] * coordinates.z;
+            var mirroredFace = (hit.A, hit.B, hit.C);
+            copies.Add((SurfaceDistances(piece, mirroredCenter, mirroredFace, limit), sign, mirroredCenter, mirroredFace));
             return copies;
         }
 
-        private static float[] SurfaceDistances(Piece piece, Vector3 center, (int A, int B, int C) seed, float limit)
+        private static float[] SurfaceDistances(Piece piece, Vector3 center, (int A, int B, int C) seed, float limit) =>
+            SurfaceDistances(piece, new[]
+            {
+                (seed.A, Vector3.Distance(center, piece.World[seed.A])),
+                (seed.B, Vector3.Distance(center, piece.World[seed.B])),
+                (seed.C, Vector3.Distance(center, piece.World[seed.C]))
+            }, limit);
+
+        private static float[] SurfaceDistances(Piece piece, (int Vertex, float Distance)[] seeds, float limit)
         {
             if (piece.BrushWeld == null)
                 BuildBrushGraph(piece);
@@ -1913,9 +1469,7 @@ namespace ShapeForge
             var distances = new float[weld.Length];
             Array.Fill(distances, float.PositiveInfinity);
 
-            Relax(weld[seed.A], Vector3.Distance(center, piece.World[seed.A]));
-            Relax(weld[seed.B], Vector3.Distance(center, piece.World[seed.B]));
-            Relax(weld[seed.C], Vector3.Distance(center, piece.World[seed.C]));
+            foreach (var seed in seeds) Relax(weld[seed.Vertex], seed.Distance);
             while (queued.Count > 0)
             {
                 var nearest = queued.Min;
@@ -1975,88 +1529,79 @@ namespace ShapeForge
             }
         }
 
-        private void QueueDrag(Rect rect, Vector2 mouse, bool depth)
+        private void QueueDrag(Rect rect, Vector2 mouse)
         {
             strokeCurrent = mouse;
-            strokeInDepth = depth;
             dragHeight = rect.height;
             pendingDrag = true;
             strokeMoved = true;
         }
 
+        // How far the mouse has pulled the cloth, in the avatar's own axes so it can be mirrored.
+        private Vector3 DragStep()
+        {
+            var delta = (strokeCurrent - strokeMouse) * UnitsPerPixel(strokeDepth, dragHeight);
+            var camera = EditCamera.transform;
+            return SymmetryFrame.InverseTransformVector(camera.right * delta.x - camera.up * delta.y);
+        }
+
         private Vector3[] EvaluateDrag()
         {
             using var sample = BrushSample.Auto();
-            var delta = strokeCurrent - strokeMouse;
-            float unitsPerPixel = 2f * strokeDepth * Mathf.Tan(EditCamera.fieldOfView * Mathf.Deg2Rad / 2) / dragHeight;
-            if (EditCamera.orthographic) unitsPerPixel = EditCamera.orthographicSize * 2 / dragHeight;
-            var camera = EditCamera.transform;
-            var world = strokeInDepth ? -camera.forward * delta.y :
-                camera.right * delta.x - camera.up * delta.y;
-            if (movingSelection)
-                return MoveSelectedVertices(strokePiece, strokeStart, world * unitsPerPixel);
-            var avatar = SymmetryFrame;
-            var step = avatar.worldToLocalMatrix.MultiplyVector(world * unitsPerPixel);
-            var avatarToLocal = ShapeTransfer.WorldToMesh(strokePiece.Renderer) * avatar.localToWorldMatrix;
+            var step = DragStep();
+            var avatarToLocal = ShapeTransfer.WorldToMesh(strokePiece.Renderer) * SymmetryFrame.localToWorldMatrix;
             var motion = (Vector3[])strokeStart.Clone();
-            var inverse = ShapeTransfer.WorldToMesh(strokePiece.Renderer);
             for (int i = 0; i < motion.Length; i++)
             {
                 if (!InSelection(strokePiece, i) || !strokeVisible[strokePiece.BrushWeld[i]] || (strokePiece.Protection != null && strokePiece.Protection[i]))
                     continue;
-                float nearest = float.PositiveInfinity;
+                // Where both sides reach, they blend, so the cloth stays smooth across the centerline.
                 var direction = Vector3.zero;
-                int matches = 0;
+                float total = 0, strongest = 0;
                 foreach (var brush in strokeBrushes)
                 {
-                    float distance = brush.Distances[i];
-                    if (distance >= brushRadius || distance > nearest + brushRadius * .0001f)
-                        continue;
-                    if (distance < nearest - brushRadius * .0001f)
-                    {
-                        nearest = distance;
-                        direction = Vector3.zero;
-                        matches = 0;
-                    }
-                    direction += Vector3.Scale(step, brush.Sign);
-                    matches++;
+                    float remaining = Mathf.Clamp01(1 - brush.Distances[i] / brushRadius);
+                    if (remaining <= 0) continue;
+                    float falloff = ActiveBrush == Brush.ElasticDeform
+                        ? remaining * remaining * remaining * remaining * (5f - 4f * remaining)
+                        : Mathf.SmoothStep(0, 1, remaining);
+                    direction += Vector3.Scale(step, brush.Sign) * falloff;
+                    total += falloff;
+                    strongest = Mathf.Max(strongest, falloff);
                 }
-                if (matches == 0)
-                    continue;
-                float remaining = Mathf.Clamp01(1 - nearest / brushRadius);
-                float falloff = brushMode == Brush.ElasticDeform
-                    ? remaining * remaining * remaining * remaining * (5f - 4f * remaining)
-                    : Mathf.SmoothStep(0, 1, remaining);
-                int vertex = strokePiece.BrushWeld[i];
-                if (brushMode == Brush.PushOut && vertex < strokeNormals.Length)
-                    motion[i] += inverse.MultiplyVector(strokeNormals[vertex].normalized * (-delta.y * unitsPerPixel)) * falloff;
-                else if (brushMode == Brush.Smooth)
-                    motion[i] = Vector3.Lerp(strokeStart[i], strokeSmooth[i],
-                        Mathf.Clamp01(delta.magnitude * unitsPerPixel / brushRadius) * falloff);
-                else
-                    motion[i] += avatarToLocal.MultiplyVector(direction / matches) * falloff;
+                if (total > 0) motion[i] += avatarToLocal.MultiplyVector(direction * (strongest / total));
             }
             return motion;
         }
 
-        private static Vector3[] SmoothMotion(Piece piece, Vector3[] motion)
+        // Averages the motion with the points around it, so the cloth keeps its own folds and only loses bumps the
+        // blendshape added.
+        private static Vector3[] SmoothMotion(Piece piece, Vector3[] motion, float[] amount, int passes)
         {
             var result = (Vector3[])motion.Clone();
-            for (int i = 0; i < motion.Length; i++)
+            var vertices = new List<int>();
+            for (int i = 0; i < amount.Length; i++)
+                if (amount[i] > 0) vertices.Add(i);
+            var next = new Vector3[vertices.Count];
+            for (int pass = 0; pass < passes; pass++)
             {
-                var edges = piece.BrushEdges[piece.BrushWeld[i]];
-                if (edges == null)
-                    continue;
-                var mean = Vector3.zero;
-                float total = 0;
-                foreach (var edge in edges)
+                for (int i = 0; i < next.Length; i++)
                 {
-                    float weight = 1f / Mathf.Max(edge.Length, 1e-5f);
-                    mean += motion[edge.Target] * weight;
-                    total += weight;
+                    int vertex = vertices[i];
+                    next[i] = result[vertex];
+                    var edges = piece.BrushEdges[piece.BrushWeld[vertex]];
+                    if (edges == null) continue;
+                    var mean = Vector3.zero;
+                    float total = 0;
+                    foreach (var edge in edges)
+                    {
+                        float share = 1f / Mathf.Max(edge.Length, 1e-5f);
+                        mean += result[edge.Target] * share;
+                        total += share;
+                    }
+                    next[i] = Vector3.Lerp(next[i], mean / total, amount[vertex]);
                 }
-                if (total > 0)
-                    result[i] = mean / total;
+                for (int i = 0; i < next.Length; i++) result[vertices[i]] = next[i];
             }
             return result;
         }
@@ -2077,12 +1622,12 @@ namespace ShapeForge
                 falloff[i] = Mathf.SmoothStep(0, 1, Mathf.Clamp01(1f - nearest / brushRadius));
             }
 
-            if (brushMode is Brush.Protect or Brush.Unprotect)
+            if (ActiveBrush == Brush.Protect)
             {
                 var prior = strokePiece.Protection;
                 var mask = prior == null ? new bool[motion.Length] : (bool[])prior.Clone();
                 bool changed = false;
-                bool protect = brushMode == Brush.Protect;
+                bool protect = !invertHeld;
                 for (int i = 0; i < mask.Length; i++)
                 {
                     if (falloff[i] <= 0 || mask[i] == protect) continue;
@@ -2096,20 +1641,25 @@ namespace ShapeForge
                 }
                 return;
             }
-            if (brushMode == Brush.Restore)
+            if (ActiveBrush == Brush.Restore)
             {
-                if (restoreOriginal)
-                    RestoreInPlace(strokePiece, falloff, motion);
-                else
-                {
-                    var generatedMotion = previewFit.GeneratedMotion(strokePiece.Source, weight);
-                    for (int i = 0; i < motion.Length; i++)
-                        motion[i] = Vector3.Lerp(motion[i], generatedMotion[i], falloff[i] * brushStrength);
-                }
+                var generatedMotion = previewFit.GeneratedMotion(strokePiece.Source, weight);
+                for (int i = 0; i < motion.Length; i++)
+                    motion[i] = Vector3.Lerp(motion[i], generatedMotion[i], falloff[i] * BrushStrength);
             }
-            else if (brushMode == Brush.Relax)
+            else if (ActiveBrush == Brush.PushOut)
+            {
+                var inverse = ShapeTransfer.WorldToMesh(strokePiece.Renderer);
+                float push = brushRadius * .08f * BrushStrength * (invertHeld ? -1 : 1);
+                for (int i = 0; i < motion.Length; i++)
+                    if (falloff[i] > 0 && strokePiece.BrushWeld[i] < strokeNormals.Length)
+                        motion[i] += inverse.MultiplyVector(strokeNormals[strokePiece.BrushWeld[i]].normalized * (push * falloff[i]));
+            }
+            else if (ActiveBrush == Brush.Smooth)
+                motion = SmoothMotion(strokePiece, motion, Array.ConvertAll(falloff, value => value * BrushStrength), 4);
+            else if (ActiveBrush == Brush.Relax)
                 RelaxSurface(strokePiece, falloff, motion);
-            else if (brushMode == Brush.Multiply)
+            else if (ActiveBrush == Brush.Multiply)
             {
                 for (int i = 0; i < motion.Length; i++)
                 {
@@ -2138,8 +1688,7 @@ namespace ShapeForge
                 strokeMoved = true;
                 return;
             }
-            status = brushMode == Brush.ClearSkin ? "No reliable intersection with the chosen reference inside the brush." :
-                "No editable vertices changed inside the brush.";
+            status = ActiveBrush == Brush.ClearSkin ? "No clipping under the brush." : null;
         }
 
         private static void ApplySkinClearance(Piece piece, ShapeTransfer.TriangleSurface skin,
@@ -2156,7 +1705,7 @@ namespace ShapeForge
                 int a = face.A, b = face.B, c = face.C;
                 if (falloff[a] <= 0 && falloff[b] <= 0 && falloff[c] <= 0)
                     continue;
-                var normal = Vector3.Cross(piece.World[b] - piece.World[a], piece.World[c] - piece.World[a]).normalized;
+                var normal = ShapeTransfer.Direction(Vector3.Cross(piece.World[b] - piece.World[a], piece.World[c] - piece.World[a]));
                 normal *= pieceWinding;
                 Sample(a, a, a, normal);
                 Sample(a, b, b, normal);
@@ -2212,14 +1761,19 @@ namespace ShapeForge
 
         private void EndStroke(bool rebake = true)
         {
+            if (movingSelection)
+            {
+                EndMove(rebake);
+                return;
+            }
             if (rebake && stampQueued && strokePiece != null) ApplyQueuedStamp();
             var piece = strokePiece;
             var final = rebake && pendingDrag && piece != null ? EvaluateDrag() : piece?.Draft;
-            bool maskStroke = !movingSelection && (brushMode is Brush.Protect or Brush.Unprotect);
+            bool maskStroke = ActiveBrush == Brush.Protect;
             bool changed = strokeMoved && piece != null;
             if (changed)
             {
-                brushUndo.Push(maskStroke ? (piece, weight, null, priorProtection) : (piece, weight, strokeStart, null));
+                brushUndo.Push(maskStroke ? (piece, weight, null, priorProtection, false) : (piece, weight, strokeStart, null, false));
                 brushRedo.Clear();
             }
             ResetStroke();
@@ -2232,7 +1786,7 @@ namespace ShapeForge
 
         private void ResetStroke()
         {
-            if (strokePiece != null && GUIUtility.hotControl == strokeControl) GUIUtility.hotControl = 0;
+            if (Busy && GUIUtility.hotControl == strokeControl) GUIUtility.hotControl = 0;
             strokePiece = null;
             stampQueued = pendingDrag = strokeMoved = movingSelection = false;
             nextDragUpdate = 0;
@@ -2242,58 +1796,31 @@ namespace ShapeForge
             strokeBrushes = null;
             strokeVisible = null;
             strokeNormals = null;
-            strokeSmooth = null;
         }
 
         private void CancelStroke()
         {
+            if (movingSelection)
+            {
+                CancelMove();
+                return;
+            }
             var piece = strokePiece;
             if (piece == null) return;
             if (piece.Draft != priorDraft || piece.Protection != priorProtection)
             {
                 previewFit.SetCorrection(piece.Source, weight, priorCorrection);
                 piece.Protection = priorProtection;
+                piece.CageMarked = true;
                 previewFit.SetProtection(piece.Source, priorProtection);
                 RefreshDraft(piece, true);
                 piece.Draft = priorDraft;
                 unsavedEdits = priorUnsaved;
             }
             ResetStroke();
-            status = "Stroke canceled.";
             Repaint();
             if (sceneEditing) SceneView.RepaintAll();
         }
-        private void RestoreInPlace(Piece piece, float[] falloff, Vector3[] motion)
-        {
-            if (piece.RestWorld == null)
-            {
-                var renderer = piece.Renderer;
-                int shape = renderer.sharedMesh.GetBlendShapeIndex(targetShape);
-                var neutral = new Mesh();
-                try
-                {
-                    renderer.SetBlendShapeWeight(shape, 0);
-                    renderer.BakeMesh(neutral, true);
-                    piece.RestWorld = Array.ConvertAll(neutral.vertices, renderer.localToWorldMatrix.MultiplyPoint3x4);
-                }
-                finally
-                {
-                    renderer.SetBlendShapeWeight(shape, weight);
-                    UnityEngine.Object.DestroyImmediate(neutral);
-                }
-            }
-            if (!PreviewBrushGeometry.AlignPatch(piece.RestWorld, piece.World, falloff, out var rotation, out var offset))
-                return;
-
-            var inverse = ShapeTransfer.WorldToMesh(piece.Renderer);
-            for (int i = 0; i < motion.Length; i++)
-            {
-                if (falloff[i] <= 0) continue;
-                var correction = rotation * piece.RestWorld[i] + offset - piece.World[i];
-                motion[i] += inverse.MultiplyVector(Vector3.ClampMagnitude(correction, brushRadius * .25f)) * falloff[i] * brushStrength;
-            }
-        }
-
         private void RelaxSurface(Piece piece, float[] falloff, Vector3[] motion)
         {
             if (piece.WorldNormals.Length != motion.Length) return;
@@ -2339,7 +1866,7 @@ namespace ShapeForge
                 changed = true;
             }
             if (!changed) return;
-            brushUndo.Push((piece, weight, null, prior));
+            brushUndo.Push((piece, weight, null, prior, false));
             brushRedo.Clear();
             ApplyProtection(piece, mask);
         }
@@ -2347,6 +1874,7 @@ namespace ShapeForge
         private void ApplyProtection(Piece piece, bool[] mask)
         {
             piece.Protection = mask;
+            piece.CageMarked = true;
             previewFit.SetProtection(piece.Source, mask);
             RefreshDraft(piece, strokePiece != piece);
         }
@@ -2520,7 +2048,7 @@ namespace ShapeForge
             var piece = patchPiece;
             var original = CurrentMotion(piece);
             CancelPatchPreview();
-            brushUndo.Push((piece, weight, original, null));
+            brushUndo.Push((piece, weight, original, null, false));
             brushRedo.Clear();
             ApplyDraft(piece, motion);
             CheckClipping();
@@ -2529,6 +2057,7 @@ namespace ShapeForge
         private void CheckClipping()
         {
             ClearClipping();
+            fixRounds = 0;
             int selected = selectedMesh + 1;
             if (selected >= pieces.Count) return;
             status = $"Checking {ScopeName}…";
@@ -2550,7 +2079,9 @@ namespace ShapeForge
                         continue;
                     clippingWork.Dispose();
                     clippingWork = null;
+                    FinishScan();
                     Repaint();
+                    if (sceneEditing) SceneView.RepaintAll();
                     return;
                 } while (EditorApplication.timeSinceStartup < limit);
             }
@@ -2596,7 +2127,6 @@ namespace ShapeForge
             }
 
             const int markerLimit = 200;
-            int found = 0;
             float cellSize = Mathf.Max(.001f, size * .009f);
             float patchSize = Mathf.Max(.008f, size * .065f);
             var patches = new Dictionary<(int Target, int Other, Vector3Int Cell, bool Existing), ClippingPatch>();
@@ -2642,7 +2172,6 @@ namespace ShapeForge
                         if (prior.sqrMagnitude > 0 && rest[other].Raycast(new Ray(authored[a], prior.normalized), prior.magnitude, 0, out _, out _)) continue;
                         var point = ray.GetPoint(hit);
                         if (!marked.Add((i, Vector3Int.FloorToInt(point / cellSize), other))) continue;
-                        found++;
                         AddPatch(i, other, point, 0, false);
                     }
                 }
@@ -2672,32 +2201,24 @@ namespace ShapeForge
                         var cell = Vector3Int.FloorToInt(point / cellSize);
                         if (!marked.Add((i, cell, other)))
                             continue;
-                        found++;
                         AddPatch(i, other, point, depth, oldGap < -threshold);
                     }
                 }
             }
 
-            crossings.AddRange(patches.Values);
-            crossings.Sort((a, b) =>
+            var found = new List<ClippingPatch>(patches.Values);
+            found.Sort((a, b) =>
             {
                 int existing = a.Existing.CompareTo(b.Existing);
                 if (existing != 0) return existing;
                 int depth = b.Depth.CompareTo(a.Depth);
                 return depth != 0 ? depth : b.Samples.CompareTo(a.Samples);
             });
-            int newPatches = crossings.FindAll(patch => !patch.Existing).Count;
-            int existingPatches = crossings.Count - newPatches;
-            if (crossings.Count > markerLimit) crossings.RemoveRange(markerLimit, crossings.Count - markerLimit);
-            patchLabels = new string[crossings.Count + 1];
-            patchLabels[0] = "Choose a patch";
-            for (int i = 0; i < crossings.Count; i++)
-            {
-                var patch = crossings[i];
-                patchLabels[i + 1] = $"{i + 1}. {(patch.Existing ? "Existing" : "New")} · {pieces[patch.Target].Source.name} / {pieces[patch.Other].Source.name}";
-            }
-            status = $"{ScopeName}: {newPatches} new, {existingPatches} existing patches ({found} contact samples) at {weight:g}%";
-            if (patches.Count > markerLimit) status += $" · Showing {markerLimit} patches";
+            int fresh = found.FindAll(patch => !patch.Existing).Count;
+            status = fresh == 0 ? "The blendshape adds no clipping." : $"{fresh} {(fresh == 1 ? "spot" : "spots")} where the blendshape adds clipping.";
+            if (found.Count > fresh) status += $" Gray dots ({found.Count - fresh}) were clipping before it.";
+            if (found.Count > markerLimit) found.RemoveRange(markerLimit, found.Count - markerLimit);
+            ListPatches(found);
 
             void AddPatch(int first, int second, Vector3 position, float depth, bool existing)
             {
@@ -2719,6 +2240,18 @@ namespace ShapeForge
             }
         }
 
+        private void ListPatches(List<ClippingPatch> patches)
+        {
+            crossings.AddRange(patches);
+            patchLabels = new string[crossings.Count + 1];
+            patchLabels[0] = "Choose a spot";
+            for (int i = 0; i < crossings.Count; i++)
+            {
+                var patch = crossings[i];
+                patchLabels[i + 1] = $"{i + 1}. {pieces[patch.Target].Source.name} / {pieces[patch.Other].Source.name}{(patch.Existing ? " (before the blendshape)" : "")}";
+            }
+        }
+
         private static IEnumerable<(int A, int B, int C)> Triangles(Mesh mesh)
         {
             for (int section = 0; section < mesh.subMeshCount; section++)
@@ -2736,6 +2269,7 @@ namespace ShapeForge
             EndSceneEditing();
             RestoreCompanions();
             CancelBox();
+            resizing = false;
             EndStroke(rebake: false);
             CancelPatchPreview(rebake: false);
             ClearClipping();
@@ -2744,7 +2278,12 @@ namespace ShapeForge
             preview?.Cleanup();
             preview = null;
             foreach (var piece in pieces)
+            {
                 UnityEngine.Object.DestroyImmediate(piece.Baked);
+                if (piece.Dots) UnityEngine.Object.DestroyImmediate(piece.Dots);
+                if (piece.Wires) UnityEngine.Object.DestroyImmediate(piece.Wires);
+            }
+            if (cageMaterial) UnityEngine.Object.DestroyImmediate(cageMaterial);
             pieces.Clear();
             InvalidateVertexVisibility();
             crossings.Clear();

@@ -318,8 +318,8 @@ namespace ShapeForge
 
                 var ab = source[triangle.B] - source[triangle.A];
                 var ac = source[triangle.C] - source[triangle.A];
-                var oldNormal = Vector3.Cross(ab, ac).normalized;
-                var newNormal = Vector3.Cross(ab + db - da, ac + dc - da).normalized;
+                var oldNormal = Direction(Vector3.Cross(ab, ac));
+                var newNormal = Direction(Vector3.Cross(ab + db - da, ac + dc - da));
                 // Carry the offset with smooth normals so it does not jump where the matched face changes.
                 var smoothOld = (body.RestNormals[triangle.A] * barycentric.x + body.RestNormals[triangle.B] * barycentric.y +
                     body.RestNormals[triangle.C] * barycentric.z).normalized;
@@ -571,6 +571,14 @@ namespace ShapeForge
             return bounds;
         }
 
+        // The unit vector along a value of any size. Vector3.normalized returns zero below 1e-5, which the cross product of
+        // a triangle with 3 mm sides already is.
+        internal static Vector3 Direction(Vector3 value)
+        {
+            float length = value.magnitude;
+            return length > 1e-20f ? value / length : Vector3.zero;
+        }
+
         // Maps a piece's mesh into the body mesh's space through the bones they are skinned to. Many outfit prefabs scale
         // or move the outfit object and let the bind poses put the mesh back in place, so the object transforms alone
         // can be off by a whole body length. The body side uses its bone of the same name, so a posed avatar still
@@ -643,7 +651,7 @@ namespace ShapeForge
                 for (int k = 0; k < indices.Length; k += 3)
                 {
                     int a = indices[k], b = indices[k + 1], c = indices[k + 2];
-                    var normal = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).normalized;
+                    var normal = Direction(Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]));
                     Count(a, b, normal);
                     Count(b, c, normal);
                     Count(c, a, normal);
@@ -1436,7 +1444,7 @@ namespace ShapeForge
             }
 
             internal Vector3 Normal(Triangle face) =>
-                Vector3.Cross(positions[face.B] - positions[face.A], positions[face.C] - positions[face.A]).normalized;
+                Direction(Vector3.Cross(positions[face.B] - positions[face.A], positions[face.C] - positions[face.A]));
 
             internal bool Raycast(Ray ray, float limit, float winding, out Triangle triangle, out float distance)
             {
@@ -1528,13 +1536,13 @@ namespace ShapeForge
                     {
                         var interpolated = motion[triangle.A] * weights.x + motion[triangle.B] * weights.y + motion[triangle.C] * weights.z;
                         float disagreement = (interpolated - hint).sqrMagnitude;
-                        float orientation = Vector3.Dot(expectedNormal, Vector3.Cross(ab, ac).normalized);
+                        float orientation = Vector3.Dot(expectedNormal, Direction(Vector3.Cross(ab, ac)));
                         distance += disagreement * (.25f + .125f * (1 - orientation));
                     }
                     if (sideBias > 0)
                     {
                         // A face turned away from the cloth is probably the far side of the body.
-                        float side = Vector3.Dot(expectedNormal, Vector3.Cross(ab, ac).normalized);
+                        float side = Vector3.Dot(expectedNormal, Direction(Vector3.Cross(ab, ac)));
                         if (side < 0)
                         {
                             float penalized = Mathf.Sqrt(distance) - sideBias * side;

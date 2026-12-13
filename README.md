@@ -49,9 +49,22 @@ To build the package from source, see the [installation and release guide](docs/
 
 - The Scene View shows **ShapeForge Edit Mode** while editing. Editing starts on **All Cloth**. To work on one garment, pick it from the cloth list or use **Select Cloth**.
 - **Back** and **Resume Edit** switch views without discarding the draft.
-- **Vertex Control** (<kbd>B</kbd>): click or box-select vertices, then drag the **Move** handle. <kbd>Shift</kbd> adds to the selection and <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> subtracts from it.
-- **Straighten Span:** click one attachment point, the middle of the strip, then the other attachment point. Adjust **Strip half-width** and **Span strength** before applying.
-- **Brushes:** <kbd>Shift</kbd> + scroll changes the size. <kbd>Esc</kbd> cancels a stroke.
+- The tools sit in a strip on the left of the Scene View and in the ShapeForge window. A line at the bottom of the view says what the current tool does.
+
+| Tool | What it does |
+|---|---|
+| **Select** | Click a garment to work on only that one, or the body for all of them. |
+| **Vertices** (<kbd>B</kbd>) | Click, box or paint to select points. <kbd>Shift</kbd> adds and <kbd>Ctrl</kbd> removes. Double-click an edge for the whole hem. Drag an arrow or an orange dot to move the selection; **Soft spread** takes the cloth around it along. |
+| **Grab** | Pull the cloth like clay. |
+| **Push** | Paint the cloth outward, or inward with <kbd>Ctrl</kbd>. |
+| **Smooth** | Even out bumps and wavy edges. |
+| **Fix Clipping** | **Fix All** lifts the cloth out of the body in one step. Paint over any red dots that are left. |
+| **Erase Edits** | Paint your edits away, back to the generated shape. |
+| **More** | **Straighten** a strap between two points, **Relax** stretched cloth, **Scale Motion**, and **Lock** cloth in place. |
+
+- **Brush size:** press <kbd>F</kbd> and move the mouse, or <kbd>Shift</kbd> + scroll. Holding <kbd>Shift</kbd> while painting smooths.
+- **Mirror** applies brush strokes to both sides of the body. **X-ray** shows points through the cloth.
+- <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes and <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes. <kbd>Esc</kbd> cancels a stroke or clears the selection.
 - **End Edit** closes a draft with no pending changes. Otherwise, choose **Save Corrections** or **Discard**.
 
 </details>
