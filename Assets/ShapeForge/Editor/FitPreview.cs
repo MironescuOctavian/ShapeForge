@@ -39,7 +39,6 @@ namespace ShapeForge
             internal Vector3[] BrushRest;
             internal List<(int Target, float Length)>[] BrushEdges;
             internal bool SceneVisible = true;
-            internal bool HiddenBySession;
             internal (int A, int B, int First, int Second)[] OutlineEdges;
             internal (int A, int B, int C)[] Faces;
             internal Mesh Dots, Wires;
@@ -702,6 +701,7 @@ namespace ShapeForge
             floatingButton.normal.textColor = oldColor;
             floatingButton.hover.textColor = oldHover;
             floatingButton.active.textColor = oldActive;
+            if (clicked) StopTyping();
             return clicked;
         }
 
@@ -799,14 +799,27 @@ namespace ShapeForge
 
         private bool IsVisible(Piece piece) =>
             piece.SceneVisible && (!isolateMesh || piece == pieces[0] || piece == ScopedPiece);
+        internal bool TakesShortcuts => sceneEditing && !EditorGUIUtility.editingTextField &&
+            (EditorWindow.focusedWindow == editView || host && EditorWindow.focusedWindow == host);
+
+        internal void UndoEdit()
+        {
+            if (!PreviewingPatch && !Busy) MoveHistory(brushUndo, brushRedo);
+        }
+
+        internal void RedoEdit()
+        {
+            if (!PreviewingPatch && !Busy) MoveHistory(brushRedo, brushUndo);
+        }
+
         private void HandleHistoryShortcut()
         {
             var input = Event.current;
             if (!(input.control || input.command) || input.alt) return;
             if (input.keyCode == KeyCode.Z && !input.shift)
-                MoveHistory(brushUndo, brushRedo);
+                UndoEdit();
             else if (input.keyCode == KeyCode.Y || (input.keyCode == KeyCode.Z && input.shift))
-                MoveHistory(brushRedo, brushUndo);
+                RedoEdit();
             else
                 return;
             input.Use();
@@ -944,8 +957,18 @@ namespace ShapeForge
             }
         }
 
+        // A text field left in edit mode would keep Ctrl+Z and the tool keys to itself.
+        private static void StopTyping()
+        {
+            if (!EditorGUIUtility.editingTextField) return;
+            EditorGUIUtility.editingTextField = false;
+            GUIUtility.keyboardControl = 0;
+        }
+
         private void Press(Rect rect, Event input, int control)
         {
+            StopTyping();
+            GUIUtility.keyboardControl = control;
             if (tool == Tool.Inspect)
             {
                 int mesh = PickOutfit(SceneRay(rect, input.mousePosition));

@@ -364,7 +364,7 @@ namespace ShapeForge
             }
             fixRounds = 0;
             status = fixedSpots == 0 ? "No clipping found." :
-                spots.Count == 0 ? $"Fixed {fixedSpots} {(fixedSpots == 1 ? "spot" : "spots")}." : $"{spots.Count} of {fixedSpots} spots are left. Paint over the red dots.";
+                spots.Count == 0 ? $"Fixed {fixedSpots} {(fixedSpots == 1 ? "spot" : "spots")}." : $"{spots.Count} of {fixedSpots} spots are left. Paint over the dots to lift the cloth there.";
             if (spots.Count < crossings.Count)
             {
                 crossings.Clear();

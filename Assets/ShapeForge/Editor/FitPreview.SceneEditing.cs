@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.ShortcutManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -14,6 +15,7 @@ namespace ShapeForge
         private float startingSceneSize;
         private bool startingSceneOrthographic;
         private bool startingGizmosHidden;
+        private EditShortcuts shortcuts;
         private Piece outlinePiece;
         private Vector3 outlineView;
         private bool outlineOrthographic;
@@ -40,21 +42,22 @@ namespace ShapeForge
             Tools.hidden = true;
             editView.Frame(new Bounds(focus, Vector3.one * size * 2.5f), false);
             sceneEditing = true;
-            var visibility = SceneVisibilityManager.instance;
+            HiddenPieces.Restore();
+            var hide = new List<GameObject>();
             foreach (var piece in pieces)
             {
                 var source = piece.Source;
-                piece.SceneVisible = source.enabled && source.gameObject.activeInHierarchy && !visibility.IsHidden(source.gameObject);
-                if (!piece.SceneVisible) continue;
-                visibility.Hide(source.gameObject, false);
-                piece.HiddenBySession = true;
+                piece.SceneVisible = source.enabled && source.gameObject.activeInHierarchy && !SceneVisibilityManager.instance.IsHidden(source.gameObject);
+                if (piece.SceneVisible) hide.Add(source.gameObject);
             }
+            HiddenPieces.Hide(hide);
             SceneView.duringSceneGui += DrawSceneEdit;
             Camera.onPreCull += DrawSceneMeshes;
             RenderPipelineManager.beginCameraRendering += DrawPipelineSceneMeshes;
             AssemblyReloadEvents.beforeAssemblyReload += Release;
             EditorApplication.playModeStateChanged += EndEditingBeforePlay;
             EditorApplication.update += Update;
+            ShortcutManager.RegisterContext(shortcuts ??= new EditShortcuts(this));
             SceneView.RepaintAll();
         }
 
@@ -68,9 +71,8 @@ namespace ShapeForge
             AssemblyReloadEvents.beforeAssemblyReload -= Release;
             EditorApplication.playModeStateChanged -= EndEditingBeforePlay;
             EditorApplication.update -= Update;
-            foreach (var piece in pieces)
-                if (piece.HiddenBySession && piece.Source)
-                    SceneVisibilityManager.instance.Show(piece.Source.gameObject, false);
+            ShortcutManager.UnregisterContext(shortcuts);
+            HiddenPieces.Show(pieces.FindAll(piece => piece.SceneVisible && piece.Source).ConvertAll(piece => piece.Source.gameObject));
             Tools.hidden = startingGizmosHidden;
             if (editView)
             {
@@ -153,7 +155,7 @@ namespace ShapeForge
             if (repaint)
             {
                 DrawCages(camera);
-                DrawMeshPulse(camera);
+                DrawMeshOutline(camera, overlay.Contains(hoverMouse) || strip.Contains(hoverMouse) ? null : HoveredPiece(viewport));
             }
 
             Handles.BeginGUI();
@@ -171,7 +173,7 @@ namespace ShapeForge
             {
                 Handles.EndGUI();
             }
-            if ((input.type == EventType.MouseMove || input.type == EventType.KeyUp || input.type == EventType.Used) && tool != Tool.Inspect)
+            if ((input.type == EventType.MouseMove || input.type == EventType.KeyUp || input.type == EventType.Used))
                 view.Repaint();
         }
 
@@ -237,13 +239,22 @@ namespace ShapeForge
             return selected;
         }
 
-        private void DrawMeshPulse(Camera camera)
+        // The garment that a click with Select would pick.
+        private Piece HoveredPiece(Rect viewport)
         {
-            if (meshPulseStarted < 0) return;
+            if (tool != Tool.Inspect || !viewport.Contains(hoverMouse)) return null;
+            int mesh = PickOutfit(SceneRay(viewport, hoverMouse));
+            return mesh < 0 ? null : pieces[mesh + 1];
+        }
+
+        // Outlines the hovered garment, or flashes the one just picked.
+        private void DrawMeshOutline(Camera camera, Piece hovered)
+        {
+            if (hovered == null && meshPulseStarted < 0) return;
             float age = (float)(EditorApplication.timeSinceStartup - meshPulseStarted);
-            float opacity = Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .12f)) *
+            float opacity = hovered != null ? 1 : Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .12f)) *
                 (1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01((age - .24f) / .61f)));
-            var piece = ScopedPiece;
+            var piece = hovered ?? ScopedPiece;
             if (piece == null || opacity <= 0 || !IsVisible(piece)) return;
 
             if (piece.OutlineEdges == null) BuildOutlineEdges(piece);

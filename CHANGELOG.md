@@ -56,6 +56,10 @@
   cloth around the selection with it.
 - **Fix All.** Lifts the cloth out of the body in one step, and one undo reverses it. Touching layers and contact too
   shallow to see are no longer reported as left over.
+- **Undo while editing.** Ctrl+Z and Ctrl+Y always act on the cloth edits during a session. Before, they could reach
+  Unity's own undo and change the scene when nothing in the Scene View had keyboard focus. After editing, Ctrl+Z no
+  longer hides the garments.
+- **Crash recovery.** Garments hidden for the preview show again on the next start if Unity closes while editing.
 - **Body detection.** With no outfit chosen, the body comes from the enabled avatar, or the selected one when several
   are enabled. Preview copies made by NDMF and Modular Avatar no longer hide the body, and outfits on a disabled avatar
   find its body too.
