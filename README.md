@@ -22,14 +22,14 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 
 | Feature | Description |
 |---|---|
-| <img src="docs/images/icons/fabric.svg" width="20" height="20" alt=""> **Fabric transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
-| <img src="docs/images/icons/layers.svg" width="20" height="20" alt=""> **Layered clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
-| <img src="docs/images/icons/frames.svg" width="20" height="20" alt=""> **Multi-frame shapes** | Preserves the positive in-between frames of the source blendshape. |
-| <img src="docs/images/icons/editor.svg" width="20" height="20" alt=""> **Scene View editor** | Previews the fit at any weight with the avatar's other blendshapes as you set them, with brushes, vertex editing, one-step clipping fixes and undo. |
-| <img src="docs/images/icons/heatmap.svg" width="20" height="20" alt=""> **Fit heatmap** | Colors the cloth where the shape fits badly: clipping, stretched cloth and cloth that floats off the body. |
-| <img src="docs/images/icons/auto.svg" width="20" height="20" alt=""> **Automatic setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
-| <img src="docs/images/icons/safe.svg" width="20" height="20" alt=""> **Non-destructive output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
-| <img src="docs/images/icons/link.svg" width="20" height="20" alt=""> **Modular Avatar support** | Optionally links garment sliders to the body. Modular Avatar is not required. |
+| <img src="docs/images/icons/fabric.svg" width="20" height="20" alt="">&nbsp;**Fabric&nbsp;transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
+| <img src="docs/images/icons/layers.svg" width="20" height="20" alt="">&nbsp;**Layered&nbsp;clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
+| <img src="docs/images/icons/frames.svg" width="20" height="20" alt="">&nbsp;**Multi-frame&nbsp;shapes** | Preserves the positive in-between frames of the source blendshape. |
+| <img src="docs/images/icons/editor.svg" width="20" height="20" alt="">&nbsp;**Scene&nbsp;View&nbsp;editor** | Previews the fit at any weight with the avatar's other blendshapes as you set them, with brushes, vertex editing, one-step clipping fixes and undo. |
+| <img src="docs/images/icons/heatmap.svg" width="20" height="20" alt="">&nbsp;**Fit&nbsp;heatmap** | Colors the cloth where the shape fits badly: clipping, stretched cloth and cloth that floats off the body. |
+| <img src="docs/images/icons/auto.svg" width="20" height="20" alt="">&nbsp;**Automatic&nbsp;setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
+| <img src="docs/images/icons/safe.svg" width="20" height="20" alt="">&nbsp;**Non-destructive&nbsp;output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
+| <img src="docs/images/icons/link.svg" width="20" height="20" alt="">&nbsp;**Modular&nbsp;Avatar&nbsp;support** | Optionally links garment sliders to the body. Modular Avatar is not required. |
 
 ## Installation
 
@@ -99,8 +99,8 @@ Each outfit piece has its own method menu in the piece list, grouped by use, wit
 |---|---|
 | **Fabric** | Most clothes: tops, bodysuits, leotards, bras, straps, hoodies and jackets. Recommended and the default. |
 | **Wrap** | Pieces that stay too loose with Fabric, such as fitted jackets and sweaters whose creators made them cling to the body. |
-| **Wrap Smooth** | Bra bands, necklines and straps that still look wavy or bent. |
-| **Wrap Stiff** | Belts, harnesses, chokers, O-rings, buckles and other hard parts that should not bend. |
+| **Wrap&nbsp;Smooth** | Bra bands, necklines and straps that still look wavy or bent. |
+| **Wrap&nbsp;Stiff** | Belts, harnesses, chokers, O-rings, buckles and other hard parts that should not bend. |
 
 Pieces start on the method that suits them. Belts, harnesses, chokers, chains and rings start on **Wrap Stiff**, recognised by name, and so do small solid parts. Bras, bikinis, bands and straps start on **Fabric**, recognised by name. These picks show in italics, with the reason on hover, and choosing another method overrides them. Other pieces use the default method set under **Advanced**.
 
@@ -111,8 +111,8 @@ Every method was scored against shapes that outfit creators made themselves, on 
 | Component | Details |
 |---|---|
 | **Unity** | Unity 6, developed and validated on 6000.0.67f1. Editor only. |
-| **VRChat Avatars SDK** | Optional. Version 3.11.0-beta.1 was used in earlier integration testing. |
-| **Modular Avatar** | Optional. Version 1.19.0 was used in earlier integration testing. |
+| **VRChat&nbsp;Avatars&nbsp;SDK** | Optional. Not needed to generate or edit shapes. |
+| **Modular&nbsp;Avatar** | Optional. When installed, ShapeForge can link garment sliders to the body. |
 
 ## Limitations
 
