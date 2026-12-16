@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
 
 ### Edit Fit
 - **The preview keeps the avatar's other shapes.** Edit Fit set every other blendshape on the body to 0, so editing
