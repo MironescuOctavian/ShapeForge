@@ -271,9 +271,9 @@ namespace ShapeForge
                 focus = region.center;
                 size = Mathf.Max(region.size.magnitude * 0.6f, 0.02f);
 
+                // The body keeps the weights it has in the scene, like the outfits, so the preview matches the avatar and
+                // the outfits that stay in the scene. Only the shape being edited follows the preview slider.
                 AddPiece(body, body.sharedMesh);
-                if (mode == BodyReference.Neutral)
-                    for (int i = 0; i < body.sharedMesh.blendShapeCount; i++) pieces[0].Renderer.SetBlendShapeWeight(i, 0);
                 ShowPreparation("Calculating the cloth fit…", .2f);
                 using (FitSample.Auto())
                     previewFit = new LayerFit(body, outfits, targetShape, method, mode, pieceMethods);

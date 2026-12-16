@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Edit Fit
+- **The preview keeps the avatar's other shapes.** Edit Fit set every other blendshape on the body to 0, so editing
+  one shape, like BottomHeavy, showed the breasts at full size under tops that were set to a smaller size. The body
+  now keeps the weights it has in the scene, and only the shape being edited follows the preview slider.
+
 ## 0.10.0
 
 ### Transfer
