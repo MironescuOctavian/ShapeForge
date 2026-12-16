@@ -44,3 +44,6 @@ Thumbs.db
 /docs/SHAPEFORGE_*.md
 /docs/images/README.md
 /docs/images/*.png
+
+# Local instructions for coding assistants.
+/AGENTS.md
