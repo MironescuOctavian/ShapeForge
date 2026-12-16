@@ -4,6 +4,7 @@
 
 <br>
 
+[![Release 0.10.1](docs/images/badges/release.svg)](https://github.com/MironescuOctavian/ShapeForge/releases/latest)
 ![Unity 6](docs/images/badges/unity.svg)
 [![MIT license](docs/images/badges/license.svg)](LICENSE)
 
@@ -24,24 +25,34 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 | **Fabric transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
 | **Layered clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
 | **Multi-frame shapes** | Preserves the positive in-between frames of the source blendshape. |
-| **Scene View editor** | Previews the fit at any weight, with sculpting, smoothing, vertex editing, span straightening and undo. |
+| **Scene View editor** | Previews the fit at any weight with the avatar's other blendshapes as you set them, with brushes, vertex editing, one-step clipping fixes and undo. |
+| **Fit heatmap** | Colors the cloth where the shape fits badly: clipping, stretched cloth and cloth that floats off the body. |
+| **Automatic setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
 | **Non-destructive output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
 | **Modular Avatar support** | Optionally links garment sliders to the body. Modular Avatar is not required. |
 
 ## Installation
 
 1. Download the `.unitypackage` file from [Releases](https://github.com/MironescuOctavian/ShapeForge/releases).
-2. In Unity, choose **Assets → Import Package → Custom Package** and import the file.
+2. In Unity, choose **Assets → Import Package → Custom Package** and import everything in it. The package contains the tool in `Assets/ShapeForge` and the solver it needs in `Packages/com.mironescuoctavian.shapeforge`.
 3. Open **Tools → ShapeForge → Blendshape Generator**.
 
-To build the package from source, see the [installation and release guide](docs/INSTALLATION.md).
+To update, import the new package over the old one. Generated meshes in `Assets/ShapeForge/Generated` are kept.
+
+If Unity reports missing `ShapeForge.Drape` types after import, the solver folder did not arrive: copy `Packages/com.mironescuoctavian.shapeforge` from this repository into your project's `Packages` folder. To build the package from source, see the [installation and release guide](docs/INSTALLATION.md).
 
 ## Usage
 
-1. Select the **Body Mesh**, the **Outfit** and the **Source Shape**. The outfit can be a single garment or the parent of several.
+1. Select the **Body Mesh**, the **Outfit** and the **Source Shape**. The outfit can be a single garment or the parent of several. With no outfit chosen, the body is taken from the enabled avatar.
 2. Check the garments to include.
 3. Click **Edit Fit** to review the fit at weights **0**, **50** and **100**. This step is optional.
 4. Click **Generate**.
+
+<img src="docs/images/edit-fit.svg" alt="Edit Fit in the Scene View: the tool strip beside a garment shown as vertex dots and mesh lines, with a brush ring mirrored on the other side" width="100%">
+
+**The heatmap** shows where a shape fits badly, measured against the garment as its creator made it:
+
+<img src="docs/images/heatmap.svg" alt="Heatmap colors: red where skin pokes through, orange where cloth is stretched or squashed, blue where cloth floats off the body" width="100%">
 
 <details>
 <summary><b>Editor controls</b></summary>
@@ -72,11 +83,13 @@ To build the package from source, see the [installation and release guide](docs/
 
 ## How it works
 
+<img src="docs/images/pipeline.svg" alt="Fabric transfer in four steps: read the body, let fabric hang, solve as one piece, keep it outside the body" width="100%">
+
 The Fabric solver, the default, treats each garment as one connected piece of cloth:
 
 - **Body motion with distance.** Each cloth point takes the body's motion under it, blurred more the further the cloth stands off the skin, and counts it less the further away it is. Loose cloth that the body rises under hangs instead of rising fully.
 - **One cloth solve.** A single smooth solve over the whole garment spreads that motion through the fabric, so cloth across a crease cannot fold into a flap. Targets that would tear an edge apart count less, open edges such as hems and strap edges keep a smooth line, and cloth lying on other cloth, such as overlapping panels, buttons and pocket slits, moves with it.
-- **Contact.** Cloth that would end up inside the shaped body is pushed out and solved again.
+- **Contact.** Cloth that would end up inside the shaped body is pushed out, snug cloth that would be left floating is drawn back to the skin, and the cloth is solved again.
 
 The Wrap solvers move each garment with a smooth motion field around the body instead: each vertex takes the Gaussian average of the body's motion around it, narrow on the skin and wider with the gap.
 
@@ -104,6 +117,7 @@ Every method was scored against shapes that outfit creators made themselves, on 
 ## Limitations
 
 - Clothing must be made for the same character model. ShapeForge does not refit clothing between different models.
+- The solver was tuned and scored on one avatar, Milltina, mostly on bust shapes. It does not depend on the avatar, but other avatars and shapes such as hips and thighs have not yet been scored against creator-made shapes.
 - Tightly fitted areas, thin straps and stacked layers can still intersect. The clipping check flags likely problems but cannot cover every animation pose.
 - Source blendshapes with negative frame weights are not supported.
 - Layered clothing and multi-frame shapes take longer to generate.

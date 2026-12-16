@@ -2,15 +2,15 @@
 
 ## Install in Unity 6
 
-1. Obtain ShapeForge.unitypackage from your development build or from GitHub Releases when available.
+1. Download the latest ShapeForge .unitypackage from GitHub Releases.
 2. Open Assets → Import Package → Custom Package and select the file.
-3. Import the ShapeForge tool folder. For an existing installation, move the old tool folder to Assets/ShapeForge in Unity before importing. This preserves folder and script GUIDs and avoids duplicate scripts. Back up any generated meshes first.
+3. Import everything: the tool folder Assets/ShapeForge and the solver package Packages/com.mironescuoctavian.shapeforge, which the tool needs to compile. For an existing installation, move the old tool folder to Assets/ShapeForge in Unity before importing. This preserves folder and script GUIDs and avoids duplicate scripts. Back up any generated meshes first.
 4. Open Tools → ShapeForge → Blendshape Generator.
 5. Select the avatar body, outfit and source shape, then click Edit Fit to review the fit or Generate to save it.
 
 ## Build the package
 
-Import or copy the tracked Assets/ShapeForge folder and its .meta file into a clean Unity 6000.0.67f1 project. Copy Packages/com.mironescuoctavian.shapeforge into the project's Packages folder as well: the tool's scripts use the Drape solver in that package and do not compile without it. Select the tool folder and use Assets → Export Package. Disable Include Dependencies and review the export list. Include every ShapeForge Editor script, their metadata and the bundled README. Save the package as ShapeForge.unitypackage, and ship the package folder with it until the tool itself moves into the package.
+Copy the tracked Assets/ShapeForge folder with its .meta files, and Packages/com.mironescuoctavian.shapeforge, into a clean Unity 6000.0.67f1 project. Use only tracked files, so generated meshes in Assets/ShapeForge/Generated stay out. Export both folders together with AssetDatabase.ExportPackage and ExportPackageOptions.Recurse, without dependencies, and name the file ShapeForge-<version>.unitypackage. Set the same version in CHANGELOG.md and in the solver's package.json first. List the package contents before publishing: every ShapeForge Editor script, the shader, both READMEs, package.json and the solver scripts with their metadata, and nothing else.
 
 ## Clean project check
 
