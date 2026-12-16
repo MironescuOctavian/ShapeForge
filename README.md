@@ -22,14 +22,14 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 
 | Feature | Description |
 |---|---|
-| **Fabric transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
-| **Layered clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
-| **Multi-frame shapes** | Preserves the positive in-between frames of the source blendshape. |
-| **Scene View editor** | Previews the fit at any weight with the avatar's other blendshapes as you set them, with brushes, vertex editing, one-step clipping fixes and undo. |
-| **Fit heatmap** | Colors the cloth where the shape fits badly: clipping, stretched cloth and cloth that floats off the body. |
-| **Automatic setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
-| **Non-destructive output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
-| **Modular Avatar support** | Optionally links garment sliders to the body. Modular Avatar is not required. |
+| <img src="docs/images/icons/fabric.svg" width="20" height="20" alt=""> **Fabric transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
+| <img src="docs/images/icons/layers.svg" width="20" height="20" alt=""> **Layered clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
+| <img src="docs/images/icons/frames.svg" width="20" height="20" alt=""> **Multi-frame shapes** | Preserves the positive in-between frames of the source blendshape. |
+| <img src="docs/images/icons/editor.svg" width="20" height="20" alt=""> **Scene View editor** | Previews the fit at any weight with the avatar's other blendshapes as you set them, with brushes, vertex editing, one-step clipping fixes and undo. |
+| <img src="docs/images/icons/heatmap.svg" width="20" height="20" alt=""> **Fit heatmap** | Colors the cloth where the shape fits badly: clipping, stretched cloth and cloth that floats off the body. |
+| <img src="docs/images/icons/auto.svg" width="20" height="20" alt=""> **Automatic setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
+| <img src="docs/images/icons/safe.svg" width="20" height="20" alt=""> **Non-destructive output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
+| <img src="docs/images/icons/link.svg" width="20" height="20" alt=""> **Modular Avatar support** | Optionally links garment sliders to the body. Modular Avatar is not required. |
 
 ## Installation
 
