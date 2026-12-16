@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Edit Fit
+- **Hand edits are kept.** Corrections saved from Edit Fit are stored as offsets from the automatic fit, per original
+  mesh and shape, in `Generated/Edits`. Restoring a shape keeps them, and Generate and Edit Fit put them back on top
+  of the new fit, so a shape can be generated again with another method without losing the work. **Keep saved hand
+  edits** in the window turns this off for one run.
+- **Garment sliders are safe during Edit Fit.** Garments that already have the edited shape follow the preview
+  slider. Their weights are now put back before every scene save, and after Unity closes during an edit they are
+  restored on the next start.
+
+### Generator
+- **Progress and Cancel.** Generate and Edit Fit show each garment and frame as they are fitted, and Cancel stops
+  before anything is changed.
+
+### Project
+- **Stable formats.** Generated meshes and saved hand edits carry a format version, and the transfer method numbers
+  stored in window settings are fixed, so later versions keep reading projects made with this one.
+- Troubleshooting section in the README for common install and setup problems.
+
 ## 0.10.1
 
 ### Edit Fit

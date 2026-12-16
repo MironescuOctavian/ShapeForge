@@ -37,16 +37,16 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 2. In Unity, choose **Assets → Import Package → Custom Package** and import everything in it. The package contains the tool in `Assets/ShapeForge` and the solver it needs in `Packages/com.mironescuoctavian.shapeforge`.
 3. Open **Tools → ShapeForge → Blendshape Generator**.
 
-To update, import the new package over the old one. Generated meshes in `Assets/ShapeForge/Generated` are kept.
-
-If Unity reports missing `ShapeForge.Drape` types after import, the solver folder did not arrive: copy `Packages/com.mironescuoctavian.shapeforge` from this repository into your project's `Packages` folder. To build the package from source, see the [installation and release guide](docs/INSTALLATION.md).
+To update, import the new package over the old one. Generated meshes and saved hand edits in `Assets/ShapeForge/Generated` are kept, and newer versions keep reading them. To build the package from source, see the [installation and release guide](docs/INSTALLATION.md).
 
 ## Usage
 
 1. Select the **Body Mesh**, the **Outfit** and the **Source Shape**. The outfit can be a single garment or the parent of several. With no outfit chosen, the body is taken from the enabled avatar.
 2. Check the garments to include.
 3. Click **Edit Fit** to review the fit at weights **0**, **50** and **100**. This step is optional.
-4. Click **Generate**.
+4. Click **Generate**. A progress bar shows each garment, and **Cancel** stops before anything is changed.
+
+**Hand edits are kept.** Corrections saved from Edit Fit are stored with the garment's original mesh. If you restore the shape and generate it again, for example with another method, Generate and Edit Fit put your edits back on top of the new fit. Uncheck **Keep saved hand edits** to start from the automatic fit instead.
 
 <img src="docs/images/edit-fit.svg" alt="Edit Fit in the Scene View: the tool strip beside a garment shown as vertex dots and mesh lines, with a brush ring mirrored on the other side" width="100%">
 
@@ -80,6 +80,19 @@ If Unity reports missing `ShapeForge.Drape` types after import, the solver folde
 - **End Edit** closes a draft with no pending changes. Otherwise, choose **Save Corrections** or **Discard**.
 
 </details>
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Unity reports missing `ShapeForge.Drape` types after import. | The solver folder did not arrive. Copy `Packages/com.mironescuoctavian.shapeforge` from this repository into your project's `Packages` folder. |
+| The window shows no garments, or the wrong body. | Choose the avatar's body under **Body Mesh**. Body and garments must be on the same avatar in the same scene. |
+| A garment is listed under **Not affected by this shape**. | The shape does not move the part of the body under it, so it needs no shape. |
+| *The outfit already has this blendshape.* | The creator already made this shape for the garment. ShapeForge does not replace it. |
+| *The outfit already uses a generated mesh.* | Click **Restore** on the piece to remove the generated shape, then generate again. Hand edits are kept. |
+| *Both meshes must be saved project assets.* | The mesh exists only in the scene, as some tools leave it. Save it as an asset or use the original model. |
+| Garments stayed hidden or sliders changed after Unity closed during Edit Fit. | Open the project again. ShapeForge shows the garments and restores the sliders on the next start. |
+| Cloth pokes through in some poses. | Open **Edit Fit**, use **Fix Clipping**, and check the shape at weights 50 and 100. |
 
 ## How it works
 
@@ -120,7 +133,7 @@ Every method was scored against shapes that outfit creators made themselves, on 
 - The solver was tuned and scored on one avatar, Milltina, mostly on bust shapes. It does not depend on the avatar, but other avatars and shapes such as hips and thighs have not yet been scored against creator-made shapes.
 - Tightly fitted areas, thin straps and stacked layers can still intersect. The clipping check flags likely problems but cannot cover every animation pose.
 - Source blendshapes with negative frame weights are not supported.
-- Layered clothing and multi-frame shapes take longer to generate.
+- Layered clothing and multi-frame shapes take longer to generate. In tests, one garment of 53,000 vertices took about 10 seconds and a layered outfit of eight 12,000-vertex garments about 16 seconds, per frame of the shape.
 
 ## Development
 
