@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 ### Transfer
 - **Wrap solver.** Moves the garment with a smooth motion field around the body: each vertex takes the
