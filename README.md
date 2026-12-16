@@ -24,12 +24,12 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 |---|---|
 | <img src="docs/images/icons/fabric.svg" width="20" height="20" alt="">&nbsp;**Fabric&nbsp;transfer** | Moves the garment like cloth: tight parts follow the skin, loose parts hang, hems stay smooth, and layers, buttons and pockets stay together. |
 | <img src="docs/images/icons/layers.svg" width="20" height="20" alt="">&nbsp;**Layered&nbsp;clothing** | Fits several garments together and checks for cloth-to-cloth and cloth-to-body intersections. |
-| <img src="docs/images/icons/frames.svg" width="20" height="20" alt="">&nbsp;**Multi-frame&nbsp;shapes** | Preserves the positive in-between frames of the source blendshape. |
+| <img src="docs/images/icons/frames.svg" width="20" height="20" alt="">&nbsp;**Multi&#8209;frame&nbsp;shapes** | Preserves the positive in-between frames of the source blendshape. |
 | <img src="docs/images/icons/editor.svg" width="20" height="20" alt="">&nbsp;**Scene&nbsp;View&nbsp;editor** | Previews the fit at any weight with the avatar's other blendshapes as you set them, with brushes, vertex editing, one-step clipping fixes and undo. |
 | <img src="docs/images/icons/heatmap.svg" width="20" height="20" alt="">&nbsp;**Fit&nbsp;heatmap** | Colors the cloth where the shape fits badly: clipping, stretched cloth and cloth that floats off the body. |
 | <img src="docs/images/icons/auto.svg" width="20" height="20" alt="">&nbsp;**Automatic&nbsp;setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
-| <img src="docs/images/icons/safe.svg" width="20" height="20" alt="">&nbsp;**Non-destructive&nbsp;output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
-| <img src="docs/images/icons/link.svg" width="20" height="20" alt="">&nbsp;**Modular&nbsp;Avatar&nbsp;support** | Optionally links garment sliders to the body. Modular Avatar is not required. |
+| <img src="docs/images/icons/safe.svg" width="20" height="20" alt="">&nbsp;**Non&#8209;destructive&nbsp;output** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
+| <img src="docs/images/icons/link.svg" width="20" height="20" alt="">&nbsp;**Modular&nbsp;Avatar** | Optionally links garment sliders to the body. Modular Avatar is not required. |
 
 ## Installation
 
