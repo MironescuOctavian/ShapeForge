@@ -131,6 +131,23 @@ namespace ShapeForge
             return null;
         }
 
+        // Generated meshes and saved hand edits live in the Generated folder next to the tool's Editor folder.
+        // Null when the tool is not installed under Assets.
+        internal static string OutputFolder()
+        {
+            string scriptPath = AssetDatabase.GUIDToAssetPath(GeneratorScriptGuid);
+            int editor = scriptPath.LastIndexOf("/Editor/", StringComparison.Ordinal);
+            if (!scriptPath.StartsWith("Assets/", StringComparison.Ordinal) || editor < 0) return null;
+            return scriptPath.Substring(0, editor) + "/Generated";
+        }
+
+        internal static void EnsureOutputFolder()
+        {
+            string folder = OutputFolder();
+            if (folder != null && !AssetDatabase.IsValidFolder(folder))
+                AssetDatabase.CreateFolder(folder.Substring(0, folder.LastIndexOf('/')), "Generated");
+        }
+
         internal static GeneratedMeshInfo GetInfo(Mesh mesh)
         {
             if (!mesh)
@@ -160,11 +177,8 @@ namespace ShapeForge
             var bodyMesh = body.sharedMesh;
             var matrix = ShapeTransfer.MeshToBody(body, outfit);
             var sync = ModularAvatarSync.Plan(outfit, body, root, out var bodyPath, out var syncStatus, shape, fit?.Reverse == true);
-            string scriptPath = AssetDatabase.GUIDToAssetPath(GeneratorScriptGuid);
-            if (!scriptPath.StartsWith("Assets/", StringComparison.Ordinal))
+            string outputFolder = OutputFolder() ??
                 throw new InvalidOperationException("Install the tool in a folder under Assets before generating meshes.");
-            string toolFolder = scriptPath.Substring(0, scriptPath.LastIndexOf("/Editor/", StringComparison.Ordinal));
-            string outputFolder = toolFolder + "/Generated";
             string path = OutputPath(outputFolder, original, bodyMesh, matrix, sync, bodyPath, shape, (fit?.Key(outfit) ?? "") + (draft != null ? Hash128.Compute(draft).ToString() : ""));
             var generated = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             var info = GetInfo(generated);
@@ -190,8 +204,7 @@ namespace ShapeForge
                         generated = fit != null ? fit.Build(outfit, out diagnostic) :
                         ShapeTransfer.Generate(bodyMesh, original, matrix, out diagnostic, shape,
                             body.transform.InverseTransformDirection(Vector3.up).normalized);
-                    if (!AssetDatabase.IsValidFolder(outputFolder))
-                        AssetDatabase.CreateFolder(toolFolder, "Generated");
+                    EnsureOutputFolder();
                     path = AssetDatabase.GenerateUniqueAssetPath(path);
                     AssetDatabase.CreateAsset(generated, path);
                     createdPath = path;
@@ -252,8 +265,9 @@ namespace ShapeForge
                 var restored = remaining.Length == 0 ? info.original : SaveRemainingShapes(outfit.sharedMesh, info, remaining);
                 AssignMesh(outfit, restored);
                 Undo.CollapseUndoOperations(group);
-                return clean ? $"Restored {shape}."
-                    : $"Restored {shape}. Review the edited MA Blendshape Sync binding in the Inspector.";
+                string kept = ShapeEdits.Has(info.original, shape) ? " Its saved hand edits are kept for the next Generate or Edit Fit." : "";
+                return clean ? $"Restored {shape}.{kept}"
+                    : $"Restored {shape}.{kept} Review the edited MA Blendshape Sync binding in the Inspector.";
             }
             catch
             {

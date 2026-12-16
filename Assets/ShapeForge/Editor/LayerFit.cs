@@ -43,18 +43,23 @@ namespace ShapeForge
             return protectedMotion;
         }
 
-        // pieceMethods overrides the method for individual pieces.
+        // pieceMethods overrides the method for individual pieces. progress receives a step and the finished fraction, and
+        // returns false to cancel, which throws OperationCanceledException.
         internal LayerFit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method = TransferMethod.Fabric, BodyReference mode = BodyReference.Neutral,
-            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null, Func<string, float, bool> progress = null)
         {
             this.shape = shape;
             Reverse = mode == BodyReference.OtherActiveShapesAndTargetAt100;
             var reference = ShapeTransfer.ReferencePositions(body, shape, mode);
             var weights = ShapeTransfer.FrameWeights(body.sharedMesh, shape, Reverse);
             LayerFrame prior = null;
-            foreach (float weight in weights)
+            for (int index = 0; index < weights.Count; index++)
             {
-                var frame = new LayerFrame(body, renderers, shape, method, weight, weights.Count > 1, reference, Reverse, prior, welds, pieceMethods);
+                float weight = weights[index];
+                int done = index;
+                Func<string, float, bool> step = progress == null ? null : (message, fraction) =>
+                    progress(weights.Count > 1 ? $"{message} (frame {done + 1} of {weights.Count})" : message, (done + fraction) / weights.Count);
+                var frame = new LayerFrame(body, renderers, shape, method, weight, weights.Count > 1, reference, Reverse, prior, welds, pieceMethods, step);
                 frames.Add((weight, frame));
                 prior = frame;
             }
@@ -64,6 +69,14 @@ namespace ShapeForge
         {
             foreach (var frame in frames)
                 if (frame.Weight == weight) return frame.Frame.Motion(renderer, out _);
+            throw new InvalidOperationException("Select a generated frame.");
+        }
+
+        // The motion Build saves for a frame, with hand edits and locked points.
+        internal Vector3[] FinalMotion(SkinnedMeshRenderer renderer, float weight)
+        {
+            foreach (var frame in frames)
+                if (frame.Weight == weight) return EditedMotion(renderer, weight, frame.Frame, out _);
             throw new InvalidOperationException("Select a generated frame.");
         }
 
@@ -161,8 +174,13 @@ namespace ShapeForge
         private readonly float bodyPeak;
 
         internal LayerFrame(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method, float weight, bool allowStationary, Vector3[] reference, bool reverse, LayerFrame prior, Dictionary<SkinnedMeshRenderer, int[]> welds,
-            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null, Func<string, float, bool> progress = null)
         {
+            void Report(string message, float fraction)
+            {
+                if (progress != null && !progress(message, fraction)) throw new OperationCanceledException();
+            }
+            Report("Reading the body shape", 0);
             // One body source per method in use. They share the body motion.
             var sources = new Dictionary<TransferMethod, ShapeTransfer.FitSource>();
             ShapeTransfer.FitSource SourceFor(TransferMethod m)
@@ -178,8 +196,10 @@ namespace ShapeForge
             bodyMotion = source.Deltas;
             bodyPeak = source.Peak;
             radius = Mathf.Max(bodyPeak, prior?.bodyPeak ?? 0) * .20f;
-            foreach (var renderer in renderers)
+            for (int index = 0; index < renderers.Length; index++)
             {
+                var renderer = renderers[index];
+                Report($"Fitting {renderer.name}", (index + 1f) / (renderers.Length + 2));
                 var p = new Piece { Source = renderer.sharedMesh, ToBody = ShapeTransfer.MeshToBody(body, renderer) };
                 p.Winding = Mathf.Sign(p.ToBody.determinant);
                 pieces.Add(renderer, p);
@@ -222,6 +242,7 @@ namespace ShapeForge
                 Source = body.sharedMesh, Rest = source.Positions,
                 Motion = bodyMotion, Previous = prior?.bodyMotion, ToBody = Matrix4x4.identity, IsBody = true
             };
+            Report(ordered.Count > 1 ? "Fitting the layers together" : "Finishing", (renderers.Length + 1f) / (renderers.Length + 2));
             BuildSurfaces(skin);
             // Read a common snapshot for every piece, then publish accepted movement together.
             for (int pass = 0; pass < (ordered.Count > 1 ? 3 : 1); pass++)

@@ -19,6 +19,7 @@ namespace ShapeForge
         // 1: Fabric became the default transfer. Windows saved earlier switch to it once.
         [SerializeField] private int settingsVersion;
         [SerializeField] private bool reviewHiddenShapes;
+        [SerializeField] private bool keepHandEdits = true;
         private Mesh inspectedBody;
         private Hash128 inspectedBodyHash;
         private bool sourceShapesDirty = true;
@@ -64,6 +65,7 @@ namespace ShapeForge
             internal readonly Mesh Mesh;
             internal readonly GeneratedMeshInfo Info;
             internal readonly bool HasShape;
+            internal readonly bool HasEdits;
             internal readonly bool CanRestore;
             internal readonly bool OutsideRegion;
             internal readonly bool Compatible;
@@ -75,6 +77,7 @@ namespace ShapeForge
                 Mesh = renderer.sharedMesh;
                 Info = GeneratorAssets.GetInfo(Mesh);
                 HasShape = Mesh && Mesh.GetBlendShapeIndex(shape) >= 0;
+                HasEdits = !HasShape && ShapeEdits.Has(Mesh, shape);
                 GenerationError = HasShape ? null : sourceAvailable ? GeneratorAssets.Validate(renderer, body, root, shape) :
                     "Choose a transferable source shape.";
                 CanRestore = Info && Info.original && Info.Entries.Any(entry => entry.name == shape);
@@ -220,7 +223,7 @@ namespace ShapeForge
             SkinnedMeshRenderer[] existing = null, IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
         {
             editSession ??= new FitPreview(this);
-            if (!editSession.Active) editSession.Start(body, outfits, shape, method, existing: existing, pieceMethods: pieceMethods);
+            if (!editSession.Active) editSession.Start(body, outfits, shape, method, existing: existing, pieceMethods: pieceMethods, keepEdits: keepHandEdits);
             ShowEditSettings();
         }
 
@@ -449,6 +452,12 @@ namespace ShapeForge
             var selected = pieces.Where(p => p.CanGenerate && !uncheckedPieces.Contains(p.Renderer)).ToArray();
             var restorable = pieces.Where(p => p.CanRestore).ToArray();
             bool editing = editSession?.Active == true;
+            int withEdits = selected.Count(p => p.HasEdits);
+            if (withEdits > 0 && !editing)
+                keepHandEdits = EditorGUILayout.ToggleLeft(new GUIContent(
+                    withEdits == 1 ? "Keep saved hand edits (1 piece)" : $"Keep saved hand edits ({withEdits} pieces)",
+                    "Edit Fit corrections saved earlier for this shape go back on top of the new fit. Uncheck to start from the automatic fit."),
+                    keepHandEdits);
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(selected.Length == 0 && !editing))
@@ -472,16 +481,23 @@ namespace ShapeForge
                         try
                         {
                             fit = new LayerFit(body, selected.Select(p => p.Renderer).ToArray(), sourceShapeName, transferMethod,
-                                pieceMethods: PieceMethods());
+                                pieceMethods: PieceMethods(), progress: (step, fraction) =>
+                                    !EditorUtility.DisplayCancelableProgressBar("ShapeForge · Generating", step + "…", fraction * .9f));
                         }
-                        catch (InvalidOperationException exception)
+                        catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException)
                         {
-                            summary = exception.Message;
-                            summaryType = MessageType.Error;
+                            summary = exception is OperationCanceledException ? "Generate was cancelled. Nothing was changed." : exception.Message;
+                            summaryType = exception is OperationCanceledException ? MessageType.Info : MessageType.Error;
                             GUIUtility.ExitGUI();
                             return;
                         }
-                        Run("Generate ShapeForge Blendshape", "Generated", selected, r => GeneratorAssets.Generate(r, body, avatarRoot, fit: fit, shape: sourceShapeName));
+                        finally
+                        {
+                            EditorUtility.ClearProgressBar();
+                        }
+                        var kept = keepHandEdits ? ShapeEdits.Apply(fit, selected.Select(p => p.Renderer), sourceShapeName) : new HashSet<SkinnedMeshRenderer>();
+                        Run("Generate ShapeForge Blendshape", "Generated", selected, r => GeneratorAssets.Generate(r, body, avatarRoot, fit: fit, shape: sourceShapeName) +
+                            (kept.Contains(r) ? "\nKept the saved hand edits." : ""));
                     }
                 }
                 using (new EditorGUI.DisabledScope(restorable.Length == 0 || editing))
@@ -798,7 +814,21 @@ namespace ShapeForge
 
         private void Run(string undoName, string completed, Piece[] batch, Func<SkinnedMeshRenderer, string> apply)
         {
-            var batchResults = GeneratorAssets.ApplyToPieces(undoName, batch.Select(p => p.Renderer).ToArray(), apply);
+            int saved = 0;
+            GeneratorAssets.PieceResult[] batchResults;
+            try
+            {
+                batchResults = GeneratorAssets.ApplyToPieces(undoName, batch.Select(p => p.Renderer).ToArray(), renderer =>
+                {
+                    if (batch.Length > 1)
+                        EditorUtility.DisplayProgressBar("ShapeForge", $"Saving {renderer.name}…", .9f + .1f * saved++ / batch.Length);
+                    return apply(renderer);
+                });
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
             results.Clear();
             resultLabel = completed;
             int failed = 0;

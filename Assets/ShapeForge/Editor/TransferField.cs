@@ -7,7 +7,8 @@ namespace ShapeForge
 {
     // Fabric is the field solver in ShapeTransfer.Field.cs. Drape and the Wrap methods are solvers in the ShapeForge
     // package. The others are the classic per-vertex transfers. New methods go at the end so saved choices keep theirs.
-    internal enum TransferMethod { Barycentric, Weighted, RBF, Fabric, Drape, Wrap, WrapSmooth, WrapStiff }
+    // Saved window settings store these numbers. Keep them, and give new methods new numbers.
+    internal enum TransferMethod { Barycentric = 0, Weighted = 1, RBF = 2, Fabric = 3, Drape = 4, Wrap = 5, WrapSmooth = 6, WrapStiff = 7 }
 
     // Names and descriptions shown in the window. The menu lists Fabric first, for most clothes, then the Wrap methods
     // from closest to the skin to stiffest. Drape and the classic transfers scored well below these against creator-made

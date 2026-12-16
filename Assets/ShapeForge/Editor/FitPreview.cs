@@ -61,7 +61,7 @@ namespace ShapeForge
         private readonly List<Piece> pieces = new();
         private readonly List<Mesh> generated = new();
         // Outfit pieces that already carry the shape are not edited, but they follow the preview weight so they match the edited pieces.
-        private readonly List<(SkinnedMeshRenderer Renderer, int Index, float Original)> companions = new();
+        private bool companions;
         private PreviewRenderUtility preview;
         private Vector3 focus;
         private float size;
@@ -221,12 +221,13 @@ namespace ShapeForge
 
         internal void Start(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape,
             TransferMethod method = TransferMethod.Fabric, BodyReference mode = BodyReference.Neutral,
-            SkinnedMeshRenderer[] existing = null, IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null)
+            SkinnedMeshRenderer[] existing = null, IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null,
+            bool keepEdits = true)
         {
             settingsScroll = Vector2.zero;
             try
             {
-                Build(body, outfits, shape, method, mode, pieceMethods);
+                Build(body, outfits, shape, method, mode, pieceMethods, keepEdits);
                 if (Active) TrackCompanions(existing);
                 SelectTool(Tool.Inspect);
                 if (!Application.isBatchMode && Active)
@@ -255,7 +256,7 @@ namespace ShapeForge
         }
 
         private void Build(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape, TransferMethod method, BodyReference mode,
-            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods)
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods, bool keepEdits)
         {
             Release();
             error = null;
@@ -276,8 +277,13 @@ namespace ShapeForge
                 AddPiece(body, body.sharedMesh);
                 ShowPreparation("Calculating the cloth fit…", .2f);
                 using (FitSample.Auto())
-                    previewFit = new LayerFit(body, outfits, targetShape, method, mode, pieceMethods);
+                    previewFit = new LayerFit(body, outfits, targetShape, method, mode, pieceMethods, Application.isBatchMode ? null :
+                        (step, fraction) => !EditorUtility.DisplayCancelableProgressBar("ShapeForge · Preparing Edit", step + "…", .2f + .3f * fraction));
                 frameWeights = previewFit.Weights;
+                // Hand edits saved earlier for these pieces start on top of the new fit.
+                int kept = keepEdits ? ShapeEdits.Apply(previewFit, outfits, shape).Count : 0;
+                if (kept > 0)
+                    status = kept == 1 ? "Loaded the saved hand edits of 1 piece." : $"Loaded the saved hand edits of {kept} pieces.";
                 for (int i = 0; i < outfits.Length; i++)
                 {
                     var outfit = outfits[i];
@@ -300,7 +306,7 @@ namespace ShapeForge
             catch (Exception exception)
             {
                 Release();
-                error = exception.Message;
+                error = exception is OperationCanceledException ? "Edit Fit was cancelled." : exception.Message;
             }
             Repaint();
         }
@@ -348,26 +354,27 @@ namespace ShapeForge
         private void TrackCompanions(SkinnedMeshRenderer[] existing)
         {
             if (existing == null) return;
+            var found = new List<(SkinnedMeshRenderer, int)>();
             foreach (var renderer in existing)
             {
                 int index = renderer && renderer.sharedMesh ? renderer.sharedMesh.GetBlendShapeIndex(targetShape) : -1;
-                if (index < 0 || pieces.Exists(piece => piece.Source == renderer)) continue;
-                companions.Add((renderer, index, renderer.GetBlendShapeWeight(index)));
+                if (index >= 0 && !pieces.Exists(piece => piece.Source == renderer)) found.Add((renderer, index));
             }
-            SyncCompanions();
+            if (found.Count == 0) return;
+            companions = true;
+            PreviewWeights.Track(found, weight);
         }
 
         private void SyncCompanions()
         {
-            foreach (var companion in companions)
-                if (companion.Renderer) companion.Renderer.SetBlendShapeWeight(companion.Index, weight);
+            if (companions) PreviewWeights.Set(weight);
         }
 
         private void RestoreCompanions()
         {
-            foreach (var companion in companions)
-                if (companion.Renderer) companion.Renderer.SetBlendShapeWeight(companion.Index, companion.Original);
-            companions.Clear();
+            if (!companions) return;
+            companions = false;
+            PreviewWeights.RestoreAll();
         }
 
         private void BakePiece(Piece piece)
@@ -1962,7 +1969,10 @@ namespace ShapeForge
                 var piece = pieces.Find(candidate => candidate.Source == renderer);
                 if (!renderer || renderer.sharedMesh != piece.Original)
                     throw new InvalidOperationException("The source mesh changed. Reopen the Fit Editor before saving.");
-                return GeneratorAssets.Generate(renderer, body, GeneratorAssets.AvatarRoot(body), fit: previewFit, shape: targetShape);
+                var original = ShapeEdits.BaseMesh(renderer.sharedMesh);
+                string message = GeneratorAssets.Generate(renderer, body, GeneratorAssets.AvatarRoot(body), fit: previewFit, shape: targetShape);
+                ShapeEdits.Save(previewFit, renderer, original, targetShape);
+                return message;
             });
             var messages = new List<string>();
             foreach (var result in results)
