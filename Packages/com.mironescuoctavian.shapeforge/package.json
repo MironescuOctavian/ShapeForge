@@ -1,6 +1,6 @@
 {
   "name": "com.mironescuoctavian.shapeforge",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "displayName": "ShapeForge",
   "description": "Transfers body blendshapes to garments made for the same avatar.",
   "unity": "2022.3",

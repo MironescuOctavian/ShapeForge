@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 ### Edit Fit
 - **Hand edits are kept.** Corrections saved from Edit Fit are stored as offsets from the automatic fit, per original
