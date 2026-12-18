@@ -3,7 +3,7 @@
   "version": "0.10.1",
   "displayName": "ShapeForge",
   "description": "Transfers body blendshapes to garments made for the same avatar.",
-  "unity": "6000.0",
+  "unity": "2022.3",
   "license": "MIT",
   "author": {
     "name": "Mironescu Octavian",

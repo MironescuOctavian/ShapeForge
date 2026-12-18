@@ -5,7 +5,7 @@
 <br>
 
 [![Release 0.10.1](docs/images/badges/release.svg)](https://github.com/MironescuOctavian/ShapeForge/releases/latest)
-![Unity 6](docs/images/badges/unity.svg)
+![Unity 2022.3 and Unity 6](docs/images/badges/unity.svg)
 [![MIT license](docs/images/badges/license.svg)](LICENSE)
 
 [Installation](#installation) · [Usage](#usage) · [How it works](#how-it-works) · [Limitations](#limitations)
@@ -123,7 +123,7 @@ Every method was scored against shapes that outfit creators made themselves, on 
 
 | Component | Details |
 |---|---|
-| **Unity** | Unity 6, developed and validated on 6000.0.67f1. Editor only. |
+| **Unity** | Unity 2022.3 and Unity 6. Developed on 6000.0.67f1; checks also pass on 2022.3.22f1, the version VRChat uses. Editor only. |
 | **VRChat&nbsp;Avatars&nbsp;SDK** | Optional. Not needed to generate or edit shapes. |
 | **Modular&nbsp;Avatar** | Optional. When installed, ShapeForge can link garment sliders to the body. |
 

@@ -16,6 +16,8 @@
   before anything is changed.
 
 ### Project
+- **Unity 2022.3 support.** ShapeForge now also runs on Unity 2022.3, the version VRChat uses. There, Ctrl+Z and
+  Ctrl+Y undo cloth edits while the Scene View or the ShapeForge window has focus.
 - **Stable formats.** Generated meshes and saved hand edits carry a format version, and the transfer method numbers
   stored in window settings are fixed, so later versions keep reading projects made with this one.
 - Troubleshooting section in the README for common install and setup problems.

@@ -1,7 +1,7 @@
 # ShapeForge
 ## Precision blendshape transfer for Unity
 
-Open Tools → ShapeForge → Blendshape Generator in Unity 6. Choose the body mesh, the outfit and the source shape, and check the garments to include. Click Generate to save the shape on each garment, or Edit Fit first to review and correct it in the Scene View.
+Open Tools → ShapeForge → Blendshape Generator in Unity 2022.3 or Unity 6. Choose the body mesh, the outfit and the source shape, and check the garments to include. Click Generate to save the shape on each garment, or Edit Fit first to review and correct it in the Scene View.
 
 Each garment has a transfer method. Fabric, the default, suits most clothes. Wrap makes fitted pieces cling to the body, Wrap Smooth keeps bands and straps from looking wavy, and Wrap Stiff keeps belts, harnesses and chokers rigid. Belts, straps, chokers and bras start on a suitable method automatically, shown in italics.
 

@@ -1,6 +1,6 @@
 # Installation and release workflow
 
-## Install in Unity 6
+## Install in Unity 2022.3 or Unity 6
 
 1. Download the latest ShapeForge .unitypackage from GitHub Releases.
 2. Open Assets → Import Package → Custom Package and select the file.
@@ -14,7 +14,7 @@ Copy the tracked Assets/ShapeForge folder with its .meta files, and Packages/com
 
 ## Clean project check
 
-Import the package into a second scratch Unity 6 project. Once import has completed, place Validation/AccuracyChecks.cs under Assets/Editor. Run Unity batch mode with -executeMethod AccuracyChecks.Run and require exit code zero plus the SHAPEFORGE ACCURACY CHECKS PASSED log marker. Open the generator and Edit mode in a graphical editor when testing interface changes.
+Import the package into a second scratch project, once in Unity 6 and once in Unity 2022.3. Once import has completed, place Validation/AccuracyChecks.cs under Assets/Editor. Run Unity batch mode with -executeMethod AccuracyChecks.Run and require exit code zero plus the SHAPEFORGE ACCURACY CHECKS PASSED log marker. Open the generator and Edit mode in a graphical editor when testing interface changes.
 
 ## GitHub release
 

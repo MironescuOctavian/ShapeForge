@@ -15,7 +15,9 @@ namespace ShapeForge
         private float startingSceneSize;
         private bool startingSceneOrthographic;
         private bool startingGizmosHidden;
+#if UNITY_2023_1_OR_NEWER
         private EditShortcuts shortcuts;
+#endif
         private Piece outlinePiece;
         private Vector3 outlineView;
         private bool outlineOrthographic;
@@ -57,7 +59,9 @@ namespace ShapeForge
             AssemblyReloadEvents.beforeAssemblyReload += Release;
             EditorApplication.playModeStateChanged += EndEditingBeforePlay;
             EditorApplication.update += Update;
+#if UNITY_2023_1_OR_NEWER
             ShortcutManager.RegisterContext(shortcuts ??= new EditShortcuts(this));
+#endif
             SceneView.RepaintAll();
         }
 
@@ -71,7 +75,9 @@ namespace ShapeForge
             AssemblyReloadEvents.beforeAssemblyReload -= Release;
             EditorApplication.playModeStateChanged -= EndEditingBeforePlay;
             EditorApplication.update -= Update;
+#if UNITY_2023_1_OR_NEWER
             ShortcutManager.UnregisterContext(shortcuts);
+#endif
             HiddenPieces.Show(pieces.FindAll(piece => piece.SceneVisible && piece.Source).ConvertAll(piece => piece.Source.gameObject));
             Tools.hidden = startingGizmosHidden;
             if (editView)
