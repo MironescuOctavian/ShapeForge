@@ -14,6 +14,8 @@ namespace ShapeForge
 
         private readonly Dictionary<(SkinnedMeshRenderer, float), Vector3[]> edits = new();
         private readonly Dictionary<SkinnedMeshRenderer, bool[]> protection = new();
+        // Copies without the shape, for pieces that already carry a generated version of it.
+        private readonly IReadOnlyDictionary<SkinnedMeshRenderer, Mesh> withoutShape;
         internal readonly bool Reverse;
         internal float[] Weights => frames.Select(frame => frame.Weight).ToArray();
 
@@ -46,9 +48,11 @@ namespace ShapeForge
         // pieceMethods overrides the method for individual pieces. progress receives a step and the finished fraction, and
         // returns false to cancel, which throws OperationCanceledException.
         internal LayerFit(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method = TransferMethod.Fabric, BodyReference mode = BodyReference.Neutral,
-            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null, Func<string, float, bool> progress = null)
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null, Func<string, float, bool> progress = null,
+            IReadOnlyDictionary<SkinnedMeshRenderer, Mesh> withoutShape = null)
         {
             this.shape = shape;
+            this.withoutShape = withoutShape;
             Reverse = mode == BodyReference.OtherActiveShapesAndTargetAt100;
             var reference = ShapeTransfer.ReferencePositions(body, shape, mode);
             var weights = ShapeTransfer.FrameWeights(body.sharedMesh, shape, Reverse);
@@ -58,8 +62,8 @@ namespace ShapeForge
                 float weight = weights[index];
                 int done = index;
                 Func<string, float, bool> step = progress == null ? null : (message, fraction) =>
-                    progress(weights.Count > 1 ? $"{message} (frame {done + 1} of {weights.Count})" : message, (done + fraction) / weights.Count);
-                var frame = new LayerFrame(body, renderers, shape, method, weight, weights.Count > 1, reference, Reverse, prior, welds, pieceMethods, step);
+                    progress(weights.Count > 1 ? message + " " + Loc.F("(frame {0} of {1})", done + 1, weights.Count) : message, (done + fraction) / weights.Count);
+                var frame = new LayerFrame(body, renderers, shape, method, weight, weights.Count > 1, reference, Reverse, prior, welds, pieceMethods, step, withoutShape);
                 frames.Add((weight, frame));
                 prior = frame;
             }
@@ -94,7 +98,16 @@ namespace ShapeForge
                 if (weight == 100) diagnostic = message;
                 output.Add((weight, weight == 100 && endpoint != null ? endpoint : motion));
             }
-            return ShapeTransfer.BuildMesh(renderer.sharedMesh, renderer.sharedMesh.vertices, output, shape, calculateShading, shadingSource);
+            var source = SourceMesh(renderer);
+            return ShapeTransfer.BuildMesh(source, source.vertices, output, shape, calculateShading, shadingSource);
+        }
+
+        // The piece's mesh, or its copy without the shape while the piece still carries a generated version of it.
+        internal Mesh SourceMesh(SkinnedMeshRenderer renderer)
+        {
+            var current = renderer.sharedMesh;
+            return current && current.GetBlendShapeIndex(shape) >= 0 && withoutShape != null &&
+                withoutShape.TryGetValue(renderer, out var copy) && copy ? copy : current;
         }
     }
 
@@ -174,13 +187,14 @@ namespace ShapeForge
         private readonly float bodyPeak;
 
         internal LayerFrame(SkinnedMeshRenderer body, SkinnedMeshRenderer[] renderers, string shape, TransferMethod method, float weight, bool allowStationary, Vector3[] reference, bool reverse, LayerFrame prior, Dictionary<SkinnedMeshRenderer, int[]> welds,
-            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null, Func<string, float, bool> progress = null)
+            IReadOnlyDictionary<SkinnedMeshRenderer, TransferMethod> pieceMethods = null, Func<string, float, bool> progress = null,
+            IReadOnlyDictionary<SkinnedMeshRenderer, Mesh> withoutShape = null)
         {
             void Report(string message, float fraction)
             {
                 if (progress != null && !progress(message, fraction)) throw new OperationCanceledException();
             }
-            Report("Reading the body shape", 0);
+            Report(Loc.T("Reading the body shape"), 0);
             // One body source per method in use. They share the body motion.
             var sources = new Dictionary<TransferMethod, ShapeTransfer.FitSource>();
             ShapeTransfer.FitSource SourceFor(TransferMethod m)
@@ -199,8 +213,9 @@ namespace ShapeForge
             for (int index = 0; index < renderers.Length; index++)
             {
                 var renderer = renderers[index];
-                Report($"Fitting {renderer.name}", (index + 1f) / (renderers.Length + 2));
-                var p = new Piece { Source = renderer.sharedMesh, ToBody = ShapeTransfer.MeshToBody(body, renderer) };
+                Report(Loc.F("Fitting {0}", renderer.name), (index + 1f) / (renderers.Length + 2));
+                var mesh = withoutShape != null && withoutShape.TryGetValue(renderer, out var copy) && copy ? copy : renderer.sharedMesh;
+                var p = new Piece { Source = mesh, ToBody = ShapeTransfer.MeshToBody(body, renderer) };
                 p.Winding = Mathf.Sign(p.ToBody.determinant);
                 pieces.Add(renderer, p);
                 try
@@ -242,7 +257,7 @@ namespace ShapeForge
                 Source = body.sharedMesh, Rest = source.Positions,
                 Motion = bodyMotion, Previous = prior?.bodyMotion, ToBody = Matrix4x4.identity, IsBody = true
             };
-            Report(ordered.Count > 1 ? "Fitting the layers together" : "Finishing", (renderers.Length + 1f) / (renderers.Length + 2));
+            Report(Loc.T(ordered.Count > 1 ? "Fitting the layers together" : "Finishing"), (renderers.Length + 1f) / (renderers.Length + 2));
             BuildSurfaces(skin);
             // Read a common snapshot for every piece, then publish accepted movement together.
             for (int pass = 0; pass < (ordered.Count > 1 ? 3 : 1); pass++)

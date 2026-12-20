@@ -106,28 +106,28 @@ namespace ShapeForge
         internal static string Validate(SkinnedMeshRenderer outfit, SkinnedMeshRenderer body, Transform root, string shape)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
-                return "Exit Play Mode before generating a mesh.";
+                return Loc.T("Exit Play Mode before generating a mesh.");
             if (!outfit || !outfit.sharedMesh)
-                return "Select an outfit SkinnedMeshRenderer with a mesh.";
+                return Loc.T("Select an outfit SkinnedMeshRenderer with a mesh.");
             if (EditorUtility.IsPersistent(outfit) || !outfit.gameObject.scene.IsValid())
-                return "Select a renderer in the Hierarchy or open an editable prefab.";
+                return Loc.T("Select a renderer in the Hierarchy or open an editable prefab.");
             if (outfit.sharedMesh.GetBlendShapeIndex(shape) >= 0)
             {
                 var info = GetInfo(outfit.sharedMesh);
                 if (!info || !Array.Exists(info.Entries, entry => entry.name == shape))
-                    return "The outfit already has this blendshape.";
+                    return Loc.T("The outfit already has this blendshape.");
                 return info.original
-                    ? "The outfit already uses a generated mesh. Restore the original to generate again."
-                    : "The original mesh asset for this generated mesh is missing.";
+                    ? Loc.T("The outfit already uses a generated mesh. Restore the original to generate again.")
+                    : Loc.T("The original mesh asset for this generated mesh is missing.");
             }
             if (!body)
-                return "Select the avatar body that contains the source blendshape.";
+                return Loc.T("Select the avatar body that contains the source blendshape.");
             if (body == outfit || !body.sharedMesh || body.sharedMesh.GetBlendShapeIndex(shape) < 0)
-                return $"The body must be a separate renderer with the {shape} blendshape.";
+                return Loc.F("The body must be a separate renderer with the {0} blendshape.", shape);
             if (body.gameObject.scene != outfit.gameObject.scene || AvatarRoot(body) != root || AvatarRoot(outfit) != root)
-                return "Select body and outfit renderers on the same avatar in the same scene or prefab stage.";
+                return Loc.T("Select body and outfit renderers on the same avatar in the same scene or prefab stage.");
             if (!AssetDatabase.Contains(outfit.sharedMesh) || !AssetDatabase.Contains(body.sharedMesh))
-                return "Both meshes must be saved project assets.";
+                return Loc.T("Both meshes must be saved project assets.");
             return null;
         }
 
@@ -238,6 +238,51 @@ namespace ShapeForge
             }
         }
 
+        // A temporary copy of the mesh with every shape but one. Edit Fit fits generated pieces from it.
+        internal static Mesh WithoutShape(Mesh mesh, string shape)
+        {
+            var copy = UnityEngine.Object.Instantiate(mesh);
+            copy.name = mesh.name;
+            copy.hideFlags = HideFlags.HideAndDontSave;
+            copy.ClearBlendShapes();
+            int count = mesh.vertexCount;
+            var deltas = new Vector3[count];
+            var normals = new Vector3[count];
+            var tangents = new Vector3[count];
+            for (int index = 0; index < mesh.blendShapeCount; index++)
+            {
+                string name = mesh.GetBlendShapeName(index);
+                if (name == shape) continue;
+                for (int frame = 0; frame < mesh.GetBlendShapeFrameCount(index); frame++)
+                {
+                    mesh.GetBlendShapeFrameVertices(index, frame, deltas, normals, tangents);
+                    copy.AddBlendShapeFrame(name, mesh.GetBlendShapeFrameWeight(index, frame), deltas, normals, tangents);
+                }
+            }
+            return copy;
+        }
+
+        // Saves a new version of a shape the tool generated earlier: the old one is removed and the new one generated
+        // in its place. If generating fails, the piece keeps the old version.
+        internal static string Replace(SkinnedMeshRenderer outfit, SkinnedMeshRenderer body, Transform root, string shape, LayerFit fit)
+        {
+            if (outfit.sharedMesh.GetBlendShapeIndex(shape) < 0)
+                return Generate(outfit, body, root, shape, fit);
+            Undo.IncrementCurrentGroup();
+            int group = Undo.GetCurrentGroup();
+            try
+            {
+                Restore(outfit, GetInfo(outfit.sharedMesh), shape);
+                return Generate(outfit, body, root, shape, fit);
+            }
+            catch
+            {
+                Undo.FlushUndoRecordObjects();
+                Undo.RevertAllDownToGroup(group);
+                throw;
+            }
+        }
+
         internal static string Restore(SkinnedMeshRenderer outfit, GeneratedMeshInfo info, string shape)
         {
             if (!outfit || GetInfo(outfit.sharedMesh) != info || !info || !info.original ||
@@ -265,9 +310,8 @@ namespace ShapeForge
                 var restored = remaining.Length == 0 ? info.original : SaveRemainingShapes(outfit.sharedMesh, info, remaining);
                 AssignMesh(outfit, restored);
                 Undo.CollapseUndoOperations(group);
-                string kept = ShapeEdits.Has(info.original, shape) ? " Its saved hand edits are kept for the next Generate or Edit Fit." : "";
-                return clean ? $"Restored {shape}.{kept}"
-                    : $"Restored {shape}.{kept} Review the edited MA Blendshape Sync binding in the Inspector.";
+                string kept = ShapeEdits.Has(info.original, shape) ? " " + Loc.T("Its saved hand edits are kept for the next Generate or Edit Fit.") : "";
+                return Loc.F("Restored {0}.", shape) + kept + (clean ? "" : " " + Loc.T("Review the edited MA Blendshape Sync binding in the Inspector."));
             }
             catch
             {

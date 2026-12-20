@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -59,6 +60,21 @@ public static class HandEditsCheck
         GeneratorAssets.Generate(cloth, body, null, fit: again, shape: "Fit");
         var deltas = ShapeTransfer.ReadSourceDeltas(cloth.sharedMesh, "Fit");
         Check(Vector3.Distance(deltas[1], motion[1]) < 1e-5f, "the regenerated shape carries the hand edit");
+
+        // Edit Fit opens a generated piece from its saved shape and saves the new version in its place.
+        var copy = GeneratorAssets.WithoutShape(cloth.sharedMesh, "Fit");
+        var reopen = new LayerFit(body, new[] { cloth }, "Fit", TransferMethod.Barycentric,
+            withoutShape: new Dictionary<SkinnedMeshRenderer, Mesh> { [cloth] = copy });
+        var savedShape = ShapeTransfer.ReadSourceDeltas(cloth.sharedMesh, "Fit");
+        var changed = (Vector3[])savedShape.Clone();
+        changed[2] += Vector3.right * .004f;
+        reopen.SetCorrection(cloth, 100, changed);
+        Check(reopen.Build(cloth, out _).blendShapeCount == 1, "the preview of a generated piece has the shape once");
+        GeneratorAssets.Replace(cloth, body, null, "Fit", reopen);
+        var replaced = ShapeTransfer.ReadSourceDeltas(cloth.sharedMesh, "Fit");
+        Check(cloth.sharedMesh.blendShapeCount == 1 && Vector3.Distance(replaced[2], changed[2]) < 1e-5f &&
+            Vector3.Distance(replaced[1], savedShape[1]) < 1e-5f, "saving replaces the generated shape with the edited one");
+        UnityEngine.Object.DestroyImmediate(copy);
 
         // Saving without edits clears the record.
         GeneratorAssets.Restore(cloth, GeneratorAssets.GetInfo(cloth.sharedMesh), "Fit");

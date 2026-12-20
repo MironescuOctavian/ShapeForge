@@ -25,14 +25,14 @@ namespace ShapeForge
             Array.IndexOf(Listed, method) >= 0 ? method : TransferMethod.Fabric;
 
         // What each method is for, in a few words, using the names avatar outfit buyers know.
-        internal static string Purpose(TransferMethod method) => method switch
+        internal static string Purpose(TransferMethod method) => Loc.T(method switch
         {
             TransferMethod.Fabric => "Most clothes (recommended)",
             TransferMethod.Wrap => "Clothes that hug the body closely",
             TransferMethod.WrapSmooth => "Bands and straps that stay wavy",
             TransferMethod.WrapStiff => "Belts, harnesses, chokers",
             _ => "",
-        };
+        });
 
         internal static string MenuPath(TransferMethod method) => Label(method) + "  ·  " + Purpose(method);
 
@@ -146,7 +146,7 @@ namespace ShapeForge
             _ => method.ToString(),
         };
 
-        internal static string Description(TransferMethod method) => method switch
+        internal static string Description(TransferMethod method) => Loc.T(method switch
         {
             TransferMethod.Fabric =>
                 "Recommended for most clothes. The clothing moves like fabric: tight parts follow the body, loose parts " +
@@ -162,7 +162,7 @@ namespace ShapeForge
                 "Keeps the piece's own shape and only moves it along with the body. Use it for belts, harnesses, chokers, " +
                 "O-rings, buckles and other hard parts that should not bend.",
             _ => "",
-        };
+        });
     }
 
     // Estimate motion on the contacted body patch. The downstream fit and clearance

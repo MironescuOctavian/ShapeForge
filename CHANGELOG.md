@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Generator
+- **Several shapes at once.** **+ Add shape** adds more body shapes to one run. Generate makes each chosen shape on
+  every checked piece that needs it, in one undo step, and reports the result per shape.
+- **Numbered steps.** The window is split into four steps (body, outfit, shapes, pieces), each with a status line that
+  says what it found or what is missing. The version is shown in the header.
+- **Japanese.** The window, Edit Fit, method descriptions, progress and messages are available in Japanese. The
+  language starts from the system language and can be changed in the header.
+
+### Edit Fit
+- **Edit after generating.** Pieces with a shape that ShapeForge generated can be checked and opened in Edit Fit. They
+  open with the saved shape, and Save Corrections replaces it with the edited version in one undo step. Shapes made by
+  the garment's creator stay read-only.
+- **Controls box.** Under the tool settings, a box lists the mouse and keys for the current tool, and a line below it
+  shows the help text of whatever the mouse is over.
+
 ## 0.11.0
 
 ### Edit Fit

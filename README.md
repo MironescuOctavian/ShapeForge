@@ -30,6 +30,7 @@ Done by hand, this means sculpting every garment separately in a 3D modeling pac
 | <img src="docs/images/icons/auto.svg" width="20" height="20" alt=""> | **Automatic&nbsp;setup** | Finds the body of the enabled avatar and picks a transfer method for each piece from its name and shape. |
 | <img src="docs/images/icons/safe.svg" width="20" height="20" alt=""> | **Non&#8209;destructive** | Saves separate mesh assets that keep skinning and existing blendshapes. Generated shapes can be removed. |
 | <img src="docs/images/icons/link.svg" width="20" height="20" alt=""> | **Modular&nbsp;Avatar** | Optionally links garment sliders to the body. Modular Avatar is not required. |
+| | **English&nbsp;and&nbsp;日本語** | The window and Edit Fit are available in English and Japanese. The language follows the system language and can be changed in the header. |
 
 ## Installation
 
@@ -41,10 +42,16 @@ To update, import the new package over the old one. Generated meshes and saved h
 
 ## Usage
 
-1. Select the **Body Mesh**, the **Outfit** and the **Source Shape**. The outfit can be a single garment or the parent of several. With no outfit chosen, the body is taken from the enabled avatar.
-2. Check the garments to include.
-3. Click **Edit Fit** to review the fit at weights **0**, **50** and **100**. This step is optional.
-4. Click **Generate**. A progress bar shows each garment, and **Cancel** stops before anything is changed.
+The window walks through four numbered steps, each with a line that says what it found or what it still needs. The version is shown in the header, next to the language menu (English or 日本語).
+
+1. **Avatar body.** Select the **Body Mesh**. With no outfit chosen, the body is taken from the enabled avatar.
+2. **Outfit.** Select a single garment or the parent of several.
+3. **Shapes.** Pick the **Source Shape**. Use **+ Add shape** to generate several shapes in one run.
+4. **Pieces.** Check the garments to include, then click **Edit Fit** to review the fit at weights **0**, **50** and **100** (optional), or **Generate**. A progress bar shows each shape and garment, and **Cancel** stops before anything is changed.
+
+**Edit after generating.** Garments that already have a shape ShapeForge generated can be checked too. **Edit Fit** opens them with the saved shape, and **Save Corrections** replaces it with the edited one. Shapes made by the garment's creator stay read-only.
+
+**Controls.** In Edit Fit, the **Controls** box under the tool settings lists the mouse and keys for the current tool, and the line under it explains whatever the mouse is over.
 
 **Hand edits are kept.** Corrections saved from Edit Fit are stored with the garment's original mesh. If you restore the shape and generate it again, for example with another method, Generate and Edit Fit put your edits back on top of the new fit. Uncheck **Keep saved hand edits** to start from the automatic fit instead.
 

@@ -232,7 +232,7 @@ namespace ShapeForge
                 SelectTool(Tool.Inspect);
                 if (!Application.isBatchMode && Active)
                 {
-                    ShowPreparation("Opening Scene View…", .95f);
+                    ShowPreparation(Loc.T("Opening Scene View…"), .95f);
                     BeginSceneEditing();
                 }
             }
@@ -252,7 +252,7 @@ namespace ShapeForge
         private static void ShowPreparation(string message, float progress)
         {
             if (!Application.isBatchMode)
-                EditorUtility.DisplayProgressBar("ShapeForge · Preparing Edit", message, progress);
+                EditorUtility.DisplayProgressBar(Loc.T("ShapeForge · Preparing Edit"), message, progress);
         }
 
         private void Build(SkinnedMeshRenderer body, SkinnedMeshRenderer[] outfits, string shape, TransferMethod method, BodyReference mode,
@@ -265,7 +265,7 @@ namespace ShapeForge
             targetShape = shape;
             try
             {
-                ShowPreparation("Reading the body shape…", .05f);
+                ShowPreparation(Loc.T("Reading the body shape…"), .05f);
                 preview = new PreviewRenderUtility();
                 weight = 100;
                 var region = ShapeTransfer.ShapeBounds(body, targetShape, mode);
@@ -275,19 +275,33 @@ namespace ShapeForge
                 // The body keeps the weights it has in the scene, like the outfits, so the preview matches the avatar and
                 // the outfits that stay in the scene. Only the shape being edited follows the preview slider.
                 AddPiece(body, body.sharedMesh);
-                ShowPreparation("Calculating the cloth fit…", .2f);
+                ShowPreparation(Loc.T("Calculating the cloth fit…"), .2f);
+                // Pieces that already carry a generated version of the shape are fitted from a copy without it, and
+                // start from the saved shape.
+                var withoutShape = new Dictionary<SkinnedMeshRenderer, Mesh>();
+                foreach (var outfit in outfits)
+                    if (outfit.sharedMesh.GetBlendShapeIndex(shape) >= 0)
+                    {
+                        var copy = GeneratorAssets.WithoutShape(outfit.sharedMesh, shape);
+                        generated.Add(copy);
+                        withoutShape[outfit] = copy;
+                    }
                 using (FitSample.Auto())
                     previewFit = new LayerFit(body, outfits, targetShape, method, mode, pieceMethods, Application.isBatchMode ? null :
-                        (step, fraction) => !EditorUtility.DisplayCancelableProgressBar("ShapeForge · Preparing Edit", step + "…", .2f + .3f * fraction));
+                        (step, fraction) => !EditorUtility.DisplayCancelableProgressBar(Loc.T("ShapeForge · Preparing Edit"), step + "…", .2f + .3f * fraction),
+                        withoutShape);
                 frameWeights = previewFit.Weights;
-                // Hand edits saved earlier for these pieces start on top of the new fit.
-                int kept = keepEdits ? ShapeEdits.Apply(previewFit, outfits, shape).Count : 0;
+                foreach (var outfit in withoutShape.Keys)
+                    foreach (float frame in frameWeights)
+                        previewFit.SetCorrection(outfit, frame, ShapeTransfer.ReadSourceDeltas(outfit.sharedMesh, shape, frame));
+                // Hand edits saved earlier for the other pieces start on top of the new fit.
+                int kept = keepEdits ? ShapeEdits.Apply(previewFit, Array.FindAll(outfits, outfit => !withoutShape.ContainsKey(outfit)), shape).Count : 0;
                 if (kept > 0)
-                    status = kept == 1 ? "Loaded the saved hand edits of 1 piece." : $"Loaded the saved hand edits of {kept} pieces.";
+                    status = kept == 1 ? Loc.T("Loaded the saved hand edits of 1 piece.") : Loc.F("Loaded the saved hand edits of {0} pieces.", kept);
                 for (int i = 0; i < outfits.Length; i++)
                 {
                     var outfit = outfits[i];
-                    ShowPreparation($"Building {outfit.name}…", .5f + .35f * i / outfits.Length);
+                    ShowPreparation(Loc.F("Building {0}…", outfit.name), .5f + .35f * i / outfits.Length);
                     Mesh mesh;
                     using (MeshSample.Auto())
                         mesh = previewFit.Build(outfit, out _);
@@ -296,11 +310,11 @@ namespace ShapeForge
                 }
                 editableNames = Array.ConvertAll(outfits, outfit => new GUIContent(outfit.name));
                 scopeNames = new GUIContent[editableNames.Length + 1];
-                scopeNames[0] = new GUIContent("All Cloth");
+                scopeNames[0] = Loc.C("All Cloth");
                 Array.Copy(editableNames, 0, scopeNames, 1, editableNames.Length);
                 selectedMesh = -1;
                 isolateMesh = false;
-                ShowPreparation("Preparing meshes for Scene View…", .85f);
+                ShowPreparation(Loc.T("Preparing meshes for Scene View…"), .85f);
                 Bake();
             }
             catch (Exception exception)
@@ -323,8 +337,12 @@ namespace ShapeForge
             renderer.bones = source.bones;
             renderer.sharedMaterials = source.sharedMaterials;
             renderer.enabled = false;
-            for (int i = 0; i < source.sharedMesh.blendShapeCount; i++)
-                renderer.SetBlendShapeWeight(i, source.GetBlendShapeWeight(i));
+            // Weights follow the shape names: a generated piece's preview mesh lists its shapes in another order.
+            for (int i = 0; i < mesh.blendShapeCount; i++)
+            {
+                int index = source.sharedMesh.GetBlendShapeIndex(mesh.GetBlendShapeName(i));
+                if (index >= 0) renderer.SetBlendShapeWeight(i, source.GetBlendShapeWeight(index));
+            }
             var materials = renderer.sharedMaterials;
             var properties = new MaterialPropertyBlock[materials.Length];
             var rendererProperties = new MaterialPropertyBlock();
@@ -404,7 +422,7 @@ namespace ShapeForge
                     using (new EditorGUILayout.VerticalScope(GUILayout.Width(30)))
                     {
                         GUILayout.Space(4);
-                        if (OverlayButton(new GUIContent("‹", "Back: return to the Generator and keep the current draft."), false,
+                        if (OverlayButton(Loc.C("‹", "Back: return to the Generator and keep the current draft."), false,
                             GUILayout.Width(26)))
                         {
                             host.ShowGenerator();
@@ -413,17 +431,16 @@ namespace ShapeForge
                     }
                     using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
                     {
-                        GUILayout.Label("Edit fit", EditorStyles.largeLabel);
+                        GUILayout.Label(Loc.T("Edit fit"), EditorStyles.largeLabel);
                         GUILayout.Label($"{(body ? body.name : "Body")} / {targetShape}", EditorStyles.miniLabel);
                     }
                     if (Active)
                     {
-                        if (OverlayButton(new GUIContent(unsavedEdits ? "Discard" : "End Edit",
+                        if (OverlayButton(Loc.C(unsavedEdits ? "Discard" : "End Edit",
                             unsavedEdits ? "End Edit Mode and discard unsaved corrections." : "End Edit Mode."),
                             false, GUILayout.Width(68)))
                         {
-                            if (!unsavedEdits || EditorUtility.DisplayDialog("Discard ShapeForge edits?",
-                                "Discard corrections from this session?", "Discard", "Keep editing"))
+                            if (!unsavedEdits || EditorUtility.DisplayDialog(Loc.T("Discard ShapeForge edits?"), Loc.T("Discard corrections from this session?"), Loc.T("Discard"), Loc.T("Keep editing")))
                             {
                                 DiscardChanges();
                                 host.ShowGenerator();
@@ -431,7 +448,7 @@ namespace ShapeForge
                             GUIUtility.ExitGUI();
                         }
                         using (new EditorGUI.DisabledScope(!unsavedEdits || Busy || PreviewingPatch))
-                            if (ToolbarButton(new GUIContent("Save Corrections", "Save the corrected fit as restorable meshes."),
+                            if (ToolbarButton(Loc.C("Save Corrections", "Save the corrected fit as restorable meshes."),
                                 true, ButtonStyle.Primary, GUILayout.Width(126))) { FinishSaving(); GUIUtility.ExitGUI(); }
                     }
                 }
@@ -451,27 +468,28 @@ namespace ShapeForge
                     {
                         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                         {
-                            GUILayout.Label("Cloth & Fit", EditorStyles.boldLabel);
+                            GUILayout.Label(Loc.T("Cloth & Fit"), EditorStyles.boldLabel);
                             DrawSettingsBody(width - 53);
                         }
                         DrawRowDivider();
                         using (new EditorGUILayout.HorizontalScope())
                         {
                             using (new EditorGUI.DisabledScope(PreviewingPatch)) DrawHistory();
-                            GUILayout.Label(unsavedEdits ? "Unsaved corrections" : "No unsaved corrections", EditorStyles.miniLabel);
+                            GUILayout.Label(Loc.T(unsavedEdits ? "Unsaved corrections" : "No unsaved corrections"), EditorStyles.miniLabel);
                         }
                         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                         {
-                            GUILayout.Label("Tools", EditorStyles.boldLabel);
+                            GUILayout.Label(Loc.T("Tools"), EditorStyles.boldLabel);
                             DrawToolPanel(width - 53);
                             GUILayout.Space(4);
                         }
                         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                         {
-                            GUILayout.Label(CurrentTool.Name, EditorStyles.boldLabel);
+                            GUILayout.Label(Loc.T(CurrentTool.Name), EditorStyles.boldLabel);
                             DrawToolControls();
-                            if (!string.IsNullOrEmpty(status)) EditorGUILayout.LabelField(status, EditorStyles.wordWrappedMiniLabel);
+                            if (!string.IsNullOrEmpty(status)) EditorGUILayout.LabelField(Loc.T(status), EditorStyles.wordWrappedMiniLabel);
                         }
+                        DrawControlsHelp();
                     }
                 }
 
@@ -509,9 +527,9 @@ namespace ShapeForge
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label("Cloth pieces", EditorStyles.boldLabel);
+                GUILayout.Label(Loc.T("Cloth pieces"), EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                GUILayout.Label($"{editableNames.Length} editable", EditorStyles.miniLabel);
+                GUILayout.Label(Loc.F("{0} editable", editableNames.Length), EditorStyles.miniLabel);
             }
             using (new EditorGUI.DisabledScope(PreviewingPatch))
             {
@@ -539,7 +557,7 @@ namespace ShapeForge
         {
             bool active = index == selectedMesh;
             string name = scopeNames[index + 1].text;
-            if (ToolbarButton(new GUIContent(active ? $"◆  {name}" : name, $"Select {name} in Scene View."),
+            if (ToolbarButton(Loc.C(active ? $"◆  {name}" : name, Loc.F("Select {0} in Scene View.", name)),
                 active, ButtonStyle.Row, GUILayout.MinWidth(0), GUILayout.ExpandWidth(true)) && !active)
                 SelectMesh(index);
         }
@@ -551,7 +569,7 @@ namespace ShapeForge
             {
                 using (new EditorGUI.DisabledScope(PreviewingPatch)) DrawFramePicker();
                 if (!EditableFrame)
-                    GUILayout.Label("Inspection only at this weight.", EditorStyles.wordWrappedMiniLabel, GUILayout.MinWidth(0));
+                    GUILayout.Label(Loc.T("Inspection only at this weight."), EditorStyles.wordWrappedMiniLabel, GUILayout.MinWidth(0));
             }
         }
 
@@ -617,11 +635,11 @@ namespace ShapeForge
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    GUILayout.Label($"Clipping patches ({crossings.Count})", EditorStyles.boldLabel);
+                    GUILayout.Label(Loc.F("Clipping patches ({0})", crossings.Count), EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
                     showClipMarkers = EditorGUILayout.ToggleLeft("Show markers", showClipMarkers, GUILayout.Width(93));
                     using (new EditorGUI.DisabledScope(activePatch < 0 || !EditableFrame || strokePiece != null))
-                        if (OverlayButton(new GUIContent("Preview Fix", "Preview a local correction. Apply to keep it.")))
+                        if (OverlayButton(Loc.C("Preview Fix", "Preview a local correction. Apply to keep it.")))
                         {
                             BeginPatchPreview();
                             GUIUtility.ExitGUI();
@@ -629,7 +647,7 @@ namespace ShapeForge
                 }
                 for (int index = 0; index < crossings.Count; index++)
                 {
-                    if (!ToolbarButton(new GUIContent(patchLabels[index + 1], "Focus this patch in Scene View."),
+                    if (!ToolbarButton(Loc.C(patchLabels[index + 1], "Focus this patch in Scene View."),
                         index == activePatch, ButtonStyle.Row, GUILayout.ExpandWidth(true))) continue;
                     activePatch = index;
                     if (editView)
@@ -644,21 +662,21 @@ namespace ShapeForge
 
             GUILayout.Label(patchLabels[activePatch + 1], EditorStyles.boldLabel);
             EditorGUI.BeginChangeCheck();
-            brushGapMm = EditorGUILayout.Slider("Gap (mm)", brushGapMm, 0, 10);
-            brushStrength = EditorGUILayout.Slider("Strength", brushStrength, .05f, 1f);
+            brushGapMm = EditorGUILayout.Slider(Loc.T("Gap (mm)"), brushGapMm, 0, 10);
+            brushStrength = EditorGUILayout.Slider(Loc.T("Strength"), brushStrength, .05f, 1f);
             if (EditorGUI.EndChangeCheck()) UpdatePatchPreview();
             if (!string.IsNullOrEmpty(patchFeedback))
                 OverlayLabel(patchFeedback, EditorStyles.wordWrappedMiniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                if (OverlayButton(new GUIContent("Cancel", "Discard this preview (Esc).")))
+                if (OverlayButton(Loc.C("Cancel", "Discard this preview (Esc).")))
                 {
                     CancelPatchPreview();
                     GUIUtility.ExitGUI();
                 }
                 using (new EditorGUI.DisabledScope(patchMotion == null))
-                    if (ToolbarButton(new GUIContent("Apply Fix", "Keep this correction."), true, ButtonStyle.Primary))
+                    if (ToolbarButton(Loc.C("Apply Fix", "Keep this correction."), true, ButtonStyle.Primary))
                     {
                         ApplyPatchPreview();
                         GUIUtility.ExitGUI();
@@ -742,26 +760,26 @@ namespace ShapeForge
         private void DrawHistory()
         {
             using (new EditorGUI.DisabledScope(brushUndo.Count == 0 || Busy))
-                if (OverlayButton(new GUIContent("↶ Undo", "Undo the last preview edit (Ctrl+Z)."), false, GUILayout.Width(62)))
+                if (OverlayButton(Loc.C("↶ Undo", "Undo the last preview edit (Ctrl+Z)."), false, GUILayout.Width(62)))
                     MoveHistory(brushUndo, brushRedo);
             using (new EditorGUI.DisabledScope(brushRedo.Count == 0 || Busy))
-                if (OverlayButton(new GUIContent("↷ Redo", "Redo the last preview edit (Ctrl+Y)."), false, GUILayout.Width(62)))
+                if (OverlayButton(Loc.C("↷ Redo", "Redo the last preview edit (Ctrl+Y)."), false, GUILayout.Width(62)))
                     MoveHistory(brushRedo, brushUndo);
         }
 
         private void DrawSpanSettings()
         {
             EditorGUI.BeginChangeCheck();
-            spanWidthMm = EditorGUILayout.Slider(new GUIContent("Width (mm)", "How wide the strap is. Widen it until the whole strap is marked."), spanWidthMm, 1f, 40f);
+            spanWidthMm = EditorGUILayout.Slider(Loc.C("Width (mm)", "How wide the strap is. Widen it until the whole strap is marked."), spanWidthMm, 1f, 40f);
             if (EditorGUI.EndChangeCheck() && spanHasEnd) RefreshSpan();
             EditorGUI.BeginChangeCheck();
-            spanStrength = EditorGUILayout.Slider(new GUIContent("Strength", "How straight the strap becomes."), spanStrength, 0f, 1f);
+            spanStrength = EditorGUILayout.Slider(Loc.C("Strength", "How straight the strap becomes."), spanStrength, 0f, 1f);
             if (EditorGUI.EndChangeCheck() && editView) editView.Repaint();
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(!EditableFrame || spanOffsets == null || spanStrength <= 0))
-                    if (OverlayButton(new GUIContent("Straighten", "Straighten the marked strap (Enter)."))) ApplySpan();
-                if (OverlayButton(new GUIContent("Start Over", "Clear the three points (Esc)."))) ClearSpan();
+                    if (OverlayButton(Loc.C("Straighten", "Straighten the marked strap (Enter)."))) ApplySpan();
+                if (OverlayButton(Loc.C("Start Over", "Clear the three points (Esc)."))) ClearSpan();
             }
         }
 
@@ -775,10 +793,10 @@ namespace ShapeForge
             var picker = GUILayoutUtility.GetRect(108, ControlHeight, GUILayout.ExpandWidth(true));
             int selection = EditorGUI.Popup(new Rect(picker.x + 1, picker.y + 1, picker.width - 2, picker.height - 2), selectedMesh + 1, scopeNames) - 1;
             if (Event.current.type == EventType.Repaint) DrawOutline(picker, GUI.enabled ? new Color(.58f, .58f, .58f) : RuleColor);
-            GUI.Label(picker, new GUIContent("", "Choose the cloth piece you want to edit. Other pieces stay visible for comparison."));
+            GUI.Label(picker, Loc.C("", "Choose the cloth piece you want to edit. Other pieces stay visible for comparison."));
             if (selection != selectedMesh) SelectMesh(selection);
             using (new EditorGUI.DisabledScope(ScopedPiece == null))
-                if (OverlayButton(new GUIContent("Isolate", "Show the selected cloth and the body."), isolateMesh, GUILayout.Width(68)))
+                if (OverlayButton(Loc.C("Isolate", "Show the selected cloth and the body."), isolateMesh, GUILayout.Width(68)))
                     SetIsolateMesh(!isolateMesh);
         }
 
@@ -803,7 +821,7 @@ namespace ShapeForge
             ClearClipping();
             InvalidateVertexVisibility();
             outlinePiece = null;
-            if (ScopedPiece != null && !IsVisible(ScopedPiece)) status = "This cloth piece is hidden in Scene View.";
+            if (ScopedPiece != null && !IsVisible(ScopedPiece)) status = Loc.T("This cloth piece is hidden in Scene View.");
             meshPulseStarted = ScopedPiece == null ? -1 : EditorApplication.timeSinceStartup;
             lastScenePulse = -1;
             Repaint();
@@ -1201,7 +1219,7 @@ namespace ShapeForge
             }
             if (spanPiece != piece)
             {
-                status = "Pick all three points on the same cloth piece.";
+                status = Loc.T("Pick all three points on the same cloth piece.");
                 return;
             }
             if (!spanHasMiddle)
@@ -1970,7 +1988,7 @@ namespace ShapeForge
                 if (!renderer || renderer.sharedMesh != piece.Original)
                     throw new InvalidOperationException("The source mesh changed. Reopen the Fit Editor before saving.");
                 var original = ShapeEdits.BaseMesh(renderer.sharedMesh);
-                string message = GeneratorAssets.Generate(renderer, body, GeneratorAssets.AvatarRoot(body), fit: previewFit, shape: targetShape);
+                string message = GeneratorAssets.Replace(renderer, body, GeneratorAssets.AvatarRoot(body), targetShape, previewFit);
                 ShapeEdits.Save(previewFit, renderer, original, targetShape);
                 return message;
             });
@@ -2010,7 +2028,7 @@ namespace ShapeForge
             var surface = PickSurface(reference);
             RestorePatchMesh(piece);
             patchMotion = null;
-            patchFeedback = $"Preview only · {piece.Source.name} against {reference.Source.name}";
+            patchFeedback = Loc.F("Preview only · {0} against {1}", piece.Source.name, reference.Source.name);
             if (surface == null)
             {
                 patchFeedback = "The reference surface has no usable triangles.";
@@ -2099,7 +2117,7 @@ namespace ShapeForge
             fixRounds = 0;
             int selected = selectedMesh + 1;
             if (selected >= pieces.Count) return;
-            status = $"Checking {ScopeName}…";
+            status = Loc.F("Checking {0}…", Loc.T(ScopeName));
             clippingWork = ScanClipping(selected).GetEnumerator();
             Repaint();
         }
@@ -2242,8 +2260,8 @@ namespace ShapeForge
                 return depth != 0 ? depth : b.Samples.CompareTo(a.Samples);
             });
             int fresh = found.FindAll(patch => !patch.Existing).Count;
-            status = fresh == 0 ? "The blendshape adds no clipping." : $"{fresh} {(fresh == 1 ? "spot" : "spots")} where the blendshape adds clipping.";
-            if (found.Count > fresh) status += $" Gray dots ({found.Count - fresh}) were clipping before it.";
+            status = fresh == 0 ? Loc.T("The blendshape adds no clipping.") : fresh == 1 ? Loc.T("1 spot where the blendshape adds clipping.") : Loc.F("{0} spots where the blendshape adds clipping.", fresh);
+            if (found.Count > fresh) status += " " + Loc.F("Gray dots ({0}) were clipping before it.", found.Count - fresh);
             if (found.Count > markerLimit) found.RemoveRange(markerLimit, found.Count - markerLimit);
             ListPatches(found);
 
@@ -2275,7 +2293,7 @@ namespace ShapeForge
             for (int i = 0; i < crossings.Count; i++)
             {
                 var patch = crossings[i];
-                patchLabels[i + 1] = $"{i + 1}. {pieces[patch.Target].Source.name} / {pieces[patch.Other].Source.name}{(patch.Existing ? " (before the blendshape)" : "")}";
+                patchLabels[i + 1] = $"{i + 1}. {pieces[patch.Target].Source.name} / {pieces[patch.Other].Source.name}{(patch.Existing ? Loc.T(" (before the blendshape)") : "")}";
             }
         }
 

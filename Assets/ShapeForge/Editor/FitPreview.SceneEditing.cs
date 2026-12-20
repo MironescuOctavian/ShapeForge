@@ -223,7 +223,7 @@ namespace ShapeForge
             if (frameWeights.Length > 1)
             {
                 int current = Array.IndexOf(frameWeights, weight);
-                int frame = EditorGUILayout.Popup("Edit frame", current, Array.ConvertAll(frameWeights, value => $"{value:g}"));
+                int frame = EditorGUILayout.Popup(Loc.T("Edit frame"), current, Array.ConvertAll(frameWeights, value => $"{value:g}"));
                 if (frame >= 0 && frame != current) SetFitWeight(frameWeights[frame]);
             }
             foreach (int preset in Presets)
