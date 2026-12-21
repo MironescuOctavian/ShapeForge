@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.1
 
 ### Generator
 - **Clearer window.** Each step sits in its own box, done steps use the ShapeForge amber instead of green, and the
