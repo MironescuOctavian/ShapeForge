@@ -78,6 +78,7 @@ public static class SceneEditingCheck
             Check(inner.sharedMesh.blendShapeCount == 0 && outer.sharedMesh.blendShapeCount == 0,
                 "Discard must leave original outfit meshes untouched.");
             CheckSpan(type, flags);
+            CheckWholeBall(type, flags);
             Debug.Log("SHAPEFORGE SCENE EDITING CHECKS PASSED");
         }
         finally
@@ -87,6 +88,27 @@ public static class SceneEditingCheck
             UnityEngine.Object.DestroyImmediate(inner.gameObject);
             UnityEngine.Object.DestroyImmediate(outer.gameObject);
         }
+    }
+
+    // Whole-ball Grab reaches points on separate parts and the back side; the surface brush only connected cloth.
+    private static void CheckWholeBall(Type preview, BindingFlags flags)
+    {
+        var pieceType = preview.GetNestedType("Piece", flags);
+        var piece = Activator.CreateInstance(pieceType, nonPublic: true);
+        var points = new[] { Vector3.zero, new Vector3(.01f, 0, 0), new Vector3(0, 0, .004f), new Vector3(.2f, 0, 0) };
+        var edges = new List<(int Target, float Length)>[points.Length];
+        edges[0] = new List<(int, float)> { (1, .01f) };
+        edges[1] = new List<(int, float)> { (0, .01f) };
+        pieceType.GetField("World", flags).SetValue(piece, points);
+        pieceType.GetField("BrushWeld", flags).SetValue(piece, Enumerable.Range(0, points.Length).ToArray());
+        pieceType.GetField("BrushEdges", flags).SetValue(piece, edges);
+        var volume = (float[])preview.GetMethod("VolumeDistances", flags).Invoke(null, new object[] { piece, Vector3.zero, .05f });
+        var surface = (float[])preview.GetMethod("SurfaceDistances", flags, null,
+            new[] { pieceType, typeof((int, float)[]), typeof(float) }, null).Invoke(null, new object[] { piece, new[] { (0, 0f) }, .05f });
+        if (Mathf.Abs(volume[2] - .004f) > 1e-6f || Mathf.Abs(volume[1] - .01f) > 1e-6f || !float.IsPositiveInfinity(volume[3]))
+            throw new Exception("Whole-ball Grab must reach every point inside the ball, connected or not, and nothing outside it.");
+        if (!float.IsPositiveInfinity(surface[2]))
+            throw new Exception("The surface brush must not reach separate parts.");
     }
 
     private static void CheckSpan(Type preview, BindingFlags flags)

@@ -72,6 +72,14 @@ namespace ShapeForge
         private Tool tool;
         private Brush sculptBrush;
         private bool elasticGrab;
+        // Grab takes every point inside the brush ball, front and back and on separate parts, instead of only the
+        // connected cloth the camera sees.
+        private static bool GrabWholeBall
+        {
+            get => EditorPrefs.GetBool("ShapeForge.VolumeGrab", true);
+            set => EditorPrefs.SetBool("ShapeForge.VolumeGrab", value);
+        }
+        private bool VolumeGrab => tool == Tool.Sculpt && !smoothHeld && sculptBrush is Brush.Grab or Brush.ElasticDeform && GrabWholeBall;
         private bool sculpt => tool is Tool.Sculpt or Tool.Clipping or Tool.Restore or Tool.Relax;
         private bool boxMode => tool == Tool.Vertices;
         private bool straighten => tool == Tool.Straighten;
@@ -1435,7 +1443,7 @@ namespace ShapeForge
                 foreach (var brush in strokeBrushes)
                 {
                     if (float.IsPositiveInfinity(brush.Distances[i])) continue;
-                    if (brush.Sign != Vector3.one || VertexVisible(piece, i, BrushThroughBody))
+                    if (brush.Sign != Vector3.one || VolumeGrab || VertexVisible(piece, i, BrushThroughBody))
                     {
                         strokeVisible[i] = true;
                         break;
@@ -1475,7 +1483,7 @@ namespace ShapeForge
         private List<(float[] Distances, Vector3 Sign, Vector3 Center, (int A, int B, int C) Face)> BrushCopies(Piece piece, Vector3 center,
             (int A, int B, int C) face, float limit)
         {
-            var copies = new List<(float[], Vector3, Vector3, (int, int, int))> { (SurfaceDistances(piece, center, face, limit), Vector3.one, center, face) };
+            var copies = new List<(float[], Vector3, Vector3, (int, int, int))> { (Distances(piece, center, face, limit), Vector3.one, center, face) };
             if (!mirror)
                 return copies;
 
@@ -1501,8 +1509,25 @@ namespace ShapeForge
                 return copies;
             var mirroredCenter = piece.World[hit.A] * coordinates.x + piece.World[hit.B] * coordinates.y + piece.World[hit.C] * coordinates.z;
             var mirroredFace = (hit.A, hit.B, hit.C);
-            copies.Add((SurfaceDistances(piece, mirroredCenter, mirroredFace, limit), sign, mirroredCenter, mirroredFace));
+            copies.Add((Distances(piece, mirroredCenter, mirroredFace, limit), sign, mirroredCenter, mirroredFace));
             return copies;
+        }
+
+        private float[] Distances(Piece piece, Vector3 center, (int A, int B, int C) face, float limit) =>
+            VolumeGrab ? VolumeDistances(piece, center, limit) : SurfaceDistances(piece, center, face, limit);
+
+        // Straight-line distance from the brush center to every point of the piece.
+        private static float[] VolumeDistances(Piece piece, Vector3 center, float limit)
+        {
+            if (piece.BrushWeld == null)
+                BuildBrushGraph(piece);
+            var distances = new float[piece.World.Length];
+            for (int i = 0; i < distances.Length; i++)
+            {
+                float distance = Vector3.Distance(center, piece.World[i]);
+                distances[i] = distance < limit ? distance : float.PositiveInfinity;
+            }
+            return distances;
         }
 
         private static float[] SurfaceDistances(Piece piece, Vector3 center, (int A, int B, int C) seed, float limit) =>

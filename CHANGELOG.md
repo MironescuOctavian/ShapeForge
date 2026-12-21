@@ -14,6 +14,9 @@
 - **Edit after generating.** Pieces with a shape that ShapeForge generated can be checked and opened in Edit Fit. They
   open with the saved shape, and Save Corrections replaces it with the edited version in one undo step. Shapes made by
   the garment's creator stay read-only.
+- **Whole-ball Grab.** Grab now takes every point inside the brush, like EreMorph's sculpt: the back side, folds and
+  separate parts of the piece move together instead of tearing away. **Whole ball** in the Grab settings turns it off
+  to grab only the connected cloth facing the camera.
 - **Controls box.** Under the tool settings, a box lists the mouse and keys for the current tool, and a line below it
   shows the help text of whatever the mouse is over.
 

@@ -207,7 +207,7 @@ namespace ShapeForge
                 ("Click or drag a box", "Select points"), ("Shift + click", "Add to the selection"), ("Ctrl + click", "Remove from the selection"),
                 ("Double-click an edge", "Select the whole hem"), ("Drag an arrow or orange dot", "Move the selection"), ("B", "Switch to Vertices"),
             },
-            "Grab" => new[] { ("Drag", "Pull the cloth like clay") },
+            "Grab" => new[] { ("Drag", "Pull the cloth like clay"), ("Whole ball", "Also grab the back side and separate parts") },
             "Push" => new[] { ("Drag", "Push the cloth outward"), ("Ctrl + drag", "Push the cloth inward") },
             "Smooth" => new[] { ("Drag", "Even out bumps and wavy edges") },
             "Fix Clipping" => new[] { ("Fix All", "Lift all clipping out of the body at once"), ("Drag", "Lift the cloth where red dots are left") },
@@ -290,6 +290,13 @@ namespace ShapeForge
             mirror = EditorGUILayout.Toggle(Loc.C("Mirror", "Do the same on the other side of the body."), mirror);
             if (tool == Tool.Sculpt && sculptBrush is Brush.Grab or Brush.ElasticDeform)
             {
+                bool wholeBall = EditorGUILayout.Toggle(Loc.C("Whole ball",
+                    "Grab every point inside the brush, like EreMorph: the back side, folds and separate parts too. Off grabs only the connected cloth you can see."), GrabWholeBall);
+                if (wholeBall != GrabWholeBall)
+                {
+                    GrabWholeBall = wholeBall;
+                    hoverBrushes = null;
+                }
                 elasticGrab = EditorGUILayout.Toggle(Loc.C("Elastic", "Pull a sharper point with a long, soft falloff around it."), elasticGrab);
                 sculptBrush = elasticGrab ? Brush.ElasticDeform : Brush.Grab;
             }
