@@ -259,8 +259,7 @@ namespace ShapeForge
             checkmark = new GUIStyle(EditorStyles.boldLabel)
             {
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = EditorGUIUtility.isProSkin
-                    ? new Color(0.46f, 0.82f, 0.59f) : new Color(0.14f, 0.43f, 0.23f) }
+                normal = { textColor = Accent }
             };
             cross = new GUIStyle(checkmark)
             {
@@ -268,7 +267,7 @@ namespace ShapeForge
             };
             caution = new GUIStyle(checkmark)
             {
-                normal = { textColor = EditorGUIUtility.isProSkin ? new Color(0.98f, 0.78f, 0.36f) : new Color(0.55f, 0.36f, 0.02f) }
+                normal = { textColor = EditorGUIUtility.isProSkin ? new Color(0.98f, 0.55f, 0.28f) : new Color(0.62f, 0.26f, 0.02f) }
             };
             stepNumber = new GUIStyle(EditorStyles.boldLabel)
             {
@@ -284,16 +283,18 @@ namespace ShapeForge
                 {
                     EditorGUI.DrawRect(banner, new Color(.15f, .15f, .15f));
                     EditorGUI.DrawRect(new Rect(banner.x, banner.y, 2, banner.height), new Color(.39f, .39f, .39f));
-                    GUI.Label(new Rect(banner.x + 12, banner.y + 3, banner.width - 24, 28), "ShapeForge", heading);
+                    var title = new GUIContent("ShapeForge");
+                    GUI.Label(new Rect(banner.x + 12, banner.y + 3, banner.width - 24, 28), title, heading);
                     var previous = GUI.contentColor;
                     GUI.contentColor = EditorGUIUtility.isProSkin ? new Color(.78f, .78f, .78f) : Color.white;
                     GUI.Label(new Rect(banner.x + 13, banner.y + 30, banner.width - 26, 16),
                         Loc.T("Precision Blendshape Generator"), EditorStyles.whiteMiniLabel);
-                    var versionStyle = new GUIStyle(EditorStyles.whiteMiniLabel) { alignment = TextAnchor.UpperRight };
-                    GUI.Label(new Rect(banner.xMax - 112, banner.y + 5, 100, 14), Version, versionStyle);
                     GUI.contentColor = previous;
+                    var versionStyle = new GUIStyle(EditorStyles.miniLabel) { normal = { textColor = Accent } };
+                    float titleWidth = heading.CalcSize(title).x;
+                    GUI.Label(new Rect(banner.x + 14 + titleWidth, banner.y + 13, 80, 14), Version, versionStyle);
                 }
-                var language = (Language)EditorGUI.Popup(new Rect(banner.xMax - 92, banner.y + 25, 80, 18), (int)Loc.Current, Loc.Names);
+                var language = (Language)EditorGUI.Popup(new Rect(banner.xMax - 92, banner.y + 17, 80, 18), (int)Loc.Current, Loc.Names);
                 if (language != Loc.Current)
                 {
                     Loc.Current = language;
@@ -346,10 +347,14 @@ namespace ShapeForge
             string bodyStatus = validBody ? (manualBody ? body.name : Loc.F("{0}, found on the avatar", body.name))
                 : sceneBody ? Loc.T("Choose the body of the avatar the outfit is on.")
                 : Loc.T("Choose the avatar's body mesh, or enable one avatar in the scene.");
-            Step(1, Loc.T("Avatar body"), validBody, bodyStatus);
+            SkinnedMeshRenderer selectedBody;
             EditorGUI.BeginChangeCheck();
-            var selectedBody = (SkinnedMeshRenderer)EditorGUILayout.ObjectField(Loc.C("Body Mesh", "Pick the avatar body that already has the shape you want to copy."), body,
-                typeof(SkinnedMeshRenderer), true);
+            using (StepCard())
+            {
+                Step(1, Loc.T("Avatar body"), validBody, bodyStatus);
+                selectedBody = (SkinnedMeshRenderer)EditorGUILayout.ObjectField(Loc.C("Body Mesh", "Pick the avatar body that already has the shape you want to copy."), body,
+                    typeof(SkinnedMeshRenderer), true);
+            }
             if (EditorGUI.EndChangeCheck())
             {
                 manualBody = selectedBody;
@@ -366,10 +371,13 @@ namespace ShapeForge
                 : avatarRoot == outfitRoot.transform ? Loc.T("Choose the outfit inside the avatar, not the avatar itself.")
                 : pieces.Length == 0 ? Loc.T("This object has no skinned mesh pieces.")
                 : pieces.Length == 1 ? Loc.T("1 piece") : Loc.F("{0} pieces", pieces.Length);
-            EditorGUILayout.Space(6);
-            Step(2, Loc.T("Outfit"), outfitReady, outfitStatus);
+            GameObject selectedOutfit;
             EditorGUI.BeginChangeCheck();
-            var selectedOutfit = (GameObject)EditorGUILayout.ObjectField(Loc.C("Outfit", "Drag the clothing object or its parent from the Hierarchy."), outfitRoot, typeof(GameObject), true);
+            using (StepCard())
+            {
+                Step(2, Loc.T("Outfit"), outfitReady, outfitStatus);
+                selectedOutfit = (GameObject)EditorGUILayout.ObjectField(Loc.C("Outfit", "Drag the clothing object or its parent from the Hierarchy."), outfitRoot, typeof(GameObject), true);
+            }
             if (EditorGUI.EndChangeCheck())
             {
                 outfitRoot = selectedOutfit;
@@ -391,19 +399,21 @@ namespace ShapeForge
             string shapeStatus = !body ? Loc.T("Choose the body first.")
                 : shapeNames.Length == 0 ? sourceShapeError != null ? Loc.T(sourceShapeError) : Loc.T("The body has no shapes to copy.")
                 : chosenShapes.Length == 1 ? sourceShapeName : Loc.F("{0} shapes", chosenShapes.Length);
-            EditorGUILayout.Space(6);
-            Step(3, Loc.T("Shapes"), sourceShape, shapeStatus);
-            DrawSourceShapes(body ? body.sharedMesh : null);
-
-            showAdvanced = EditorGUILayout.Foldout(showAdvanced, Loc.T("Advanced") + " · " + TransferMethods.Label(transferMethod), true);
-            if (showAdvanced)
+            using (StepCard())
             {
-                var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), Loc.C("Default Method",
-                    "The method every outfit piece uses unless you pick a different one next to that piece."));
-                MethodMenu(rect, transferMethod, null, SetDefaultMethod);
-                GUILayout.Label(TransferMethods.Description(transferMethod), footer);
-                StatusRow(Loc.T("Slider sync"), ModularAvatarSync.Available,
-                    ModularAvatarSync.Available ? Loc.T("MA Blendshape Sync") : Loc.T("Manual slider (Modular Avatar not installed)"));
+                Step(3, Loc.T("Shapes"), sourceShape, shapeStatus);
+                DrawSourceShapes(body ? body.sharedMesh : null);
+
+                showAdvanced = EditorGUILayout.Foldout(showAdvanced, Loc.T("Advanced") + " · " + TransferMethods.Label(transferMethod), true);
+                if (showAdvanced)
+                {
+                    var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), Loc.C("Default Method",
+                        "The method every outfit piece uses unless you pick a different one next to that piece."));
+                    MethodMenu(rect, transferMethod, null, SetDefaultMethod);
+                    GUILayout.Label(TransferMethods.Description(transferMethod), footer);
+                    StatusRow(Loc.T("Slider sync"), ModularAvatarSync.Available,
+                        ModularAvatarSync.Available ? Loc.T("MA Blendshape Sync") : Loc.T("Manual slider (Modular Avatar not installed)"));
+                }
             }
 
             if (!outfitReady)
@@ -413,14 +423,29 @@ namespace ShapeForge
             }
 
             // 4 · The pieces and the actions.
-            EditorGUILayout.Space(6);
             var ready = pieces.Count(p => p.CanGenerate && !uncheckedPieces.Contains(p.Renderer));
-            Step(4, chosenShapes.Length > 1 ? Loc.F("Pieces · {0}", sourceShapeName) : Loc.T("Pieces"), sourceShape && ready > 0,
+            var piecesCard = StepCard();
+            Step(4, Loc.T("Pieces"), sourceShape && ready > 0,
                 !sourceShape ? Loc.T("Choose a shape in step 3.")
                 : ready > 0 ? Loc.F("{0} checked and ready", ready)
                 : pieces.Any(p => p.HasShape) ? Loc.T("Every piece that needs this shape has it.") : Loc.T("Check the pieces to include."));
             using (new EditorGUILayout.HorizontalScope())
             {
+                // With several shapes, the tabs pick the one the list, Edit Fit and Restore show.
+                if (chosenShapes.Length > 1)
+                {
+                    var tabs = shapeNames.Where(chosenShapes.Contains).ToArray();
+                    int columns = Mathf.Clamp(Mathf.FloorToInt((position.width - 170) / 110), 1, tabs.Length);
+                    int shown = GUILayout.SelectionGrid(Array.IndexOf(tabs, sourceShapeName),
+                        Array.ConvertAll(tabs, shape => new GUIContent(shape, Loc.F("Show {0} in the piece list, for Edit Fit and Restore.", shape))),
+                        columns, EditorStyles.miniButton);
+                    if (shown >= 0 && tabs[shown] != sourceShapeName)
+                    {
+                        extraShapes = chosenShapes.Where(shape => shape != tabs[shown]).ToList();
+                        SelectShape(tabs[shown]);
+                    }
+                    GUILayout.Space(10);
+                }
                 GUILayout.FlexibleSpace();
                 using (new EditorGUI.DisabledScope(!pieces.Any(p => p.CanEdit)))
                 {
@@ -472,8 +497,9 @@ namespace ShapeForge
                     }
                 }
             }
+            piecesCard.Dispose();
 
-            EditorGUILayout.Space(4);
+            EditorGUILayout.Space(2);
             var selected = pieces.Where(p => p.CanGenerate && !uncheckedPieces.Contains(p.Renderer)).ToArray();
             var editable = pieces.Where(p => p.CanEdit && !uncheckedPieces.Contains(p.Renderer)).ToArray();
             var restorable = pieces.Where(p => p.CanRestore).ToArray();
@@ -557,31 +583,38 @@ namespace ShapeForge
 
             if (shapeNames.Length == 0)
                 return;
-            int current = Array.IndexOf(shapeNames, sourceShapeName);
-            int selected = EditorGUILayout.Popup(Loc.C("Source Shape",
-                "Choose the body slider the outfit should follow. The piece list, Edit Fit and Restore use this shape."), current, shapeOptions);
-            if (selected >= 0 && sourceShapeName != shapeNames[selected])
+            var chosen = ChosenShapes();
+            if (chosen.Length == 1)
             {
-                extraShapes.Remove(shapeNames[selected]);
-                SelectShape(shapeNames[selected]);
+                int current = Array.IndexOf(shapeNames, sourceShapeName);
+                int selected = EditorGUILayout.Popup(Loc.C("Source Shape",
+                    "Choose the body slider the outfit should follow. The piece list, Edit Fit and Restore use this shape."), current, shapeOptions);
+                if (selected >= 0 && sourceShapeName != shapeNames[selected])
+                    SelectShape(shapeNames[selected]);
             }
-
-            foreach (string shape in extraShapes.Where(shapeNames.Contains).ToArray())
+            else
             {
-                using (new EditorGUILayout.HorizontalScope())
+                // Listed in the body's order, the same as the tabs in step 4.
+                bool first = true;
+                foreach (string shape in shapeNames.Where(chosen.Contains).ToArray())
                 {
-                    EditorGUILayout.PrefixLabel(" ");
-                    GUILayout.Label(new GUIContent("+ " + shape, Loc.T("Generate also makes this shape.")), GUILayout.ExpandWidth(true));
-                    if (GUILayout.Button(Loc.C("Show", "Show this shape in the piece list, for Edit Fit and Restore."), EditorStyles.miniButton, GUILayout.Width(54)))
+                    using (new EditorGUILayout.HorizontalScope())
                     {
-                        extraShapes.Remove(shape);
-                        extraShapes.Insert(0, sourceShapeName);
-                        SelectShape(shape);
-                    }
-                    if (GUILayout.Button(new GUIContent("×", Loc.T("Remove this shape from the list.")), EditorStyles.miniButton, GUILayout.Width(22)))
-                    {
-                        extraShapes.Remove(shape);
-                        GUIUtility.ExitGUI();
+                        EditorGUILayout.PrefixLabel(first ? Loc.C("Source Shapes", "Generate makes every shape in this list.") : new GUIContent(" "));
+                        first = false;
+                        GUILayout.Label(new GUIContent(shape, Loc.T("Generate also makes this shape.")), GUILayout.ExpandWidth(true));
+                        if (GUILayout.Button(new GUIContent("×", Loc.T("Remove this shape from the list.")), EditorStyles.miniButton, GUILayout.Width(22)))
+                        {
+                            extraShapes = chosen.Where(other => other != shape).ToList();
+                            if (shape == sourceShapeName)
+                            {
+                                string next = shapeNames.First(other => other != shape && extraShapes.Contains(other));
+                                extraShapes.Remove(next);
+                                SelectShape(next);
+                            }
+                            extraShapes.Remove(sourceShapeName);
+                            GUIUtility.ExitGUI();
+                        }
                     }
                 }
             }
@@ -628,7 +661,7 @@ namespace ShapeForge
                 var badge = GUILayoutUtility.GetRect(20, 20, GUILayout.Width(20), GUILayout.Height(20));
                 if (Event.current.type == EventType.Repaint)
                 {
-                    var fill = done ? (EditorGUIUtility.isProSkin ? new Color(0.46f, 0.82f, 0.59f) : new Color(0.14f, 0.43f, 0.23f))
+                    var fill = done ? Accent
                         : (EditorGUIUtility.isProSkin ? new Color(.55f, .55f, .55f) : new Color(.45f, .45f, .45f));
                     EditorGUI.DrawRect(badge, fill);
                 }
@@ -639,6 +672,17 @@ namespace ShapeForge
                 var line = new GUIStyle(done ? checkmark : cross) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Normal };
                 GUILayout.Label(new GUIContent((done ? "✓ " : "• ") + status, status), line, GUILayout.ExpandWidth(true));
             }
+        }
+
+        // The amber of the ShapeForge artwork (#F4C267), darker on the light skin so it stays readable.
+        private static Color Accent => EditorGUIUtility.isProSkin ? new Color(0.957f, 0.761f, 0.404f) : new Color(0.55f, 0.36f, 0.02f);
+
+        // Each step sits in its own box.
+        private static GUIStyle stepCard;
+        private static EditorGUILayout.VerticalScope StepCard()
+        {
+            stepCard ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(8, 8, 6, 8), margin = new RectOffset(0, 0, 0, 6) };
+            return new EditorGUILayout.VerticalScope(stepCard);
         }
 
         private static string Version

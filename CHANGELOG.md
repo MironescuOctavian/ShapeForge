@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Generator
+- **Clearer window.** Each step sits in its own box, done steps use the ShapeForge amber instead of green, and the
+  version is shown beside the title instead of above the language menu.
+- **Shape tabs in Pieces.** With several shapes, tabs above the piece list pick the shape the list, Edit Fit and
+  Restore show. They replace the Show buttons in step 3, which now lists the chosen shapes with a remove button each.
+
 ## 0.12.0
 
 ### Generator
